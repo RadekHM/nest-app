@@ -299,7 +299,7 @@ describe('usually at home', () => {
   })
 
   test('skipping something we already buy keeps how often we buy it', async () => {
-    const list = (await db.query<{ id: string }>(`select id from public.lists where household_id = $1`, [home])).rows[0].id
+    const list = (await db.query<{ id: string }>(`select id from public.lists where household_id = $1 and kind = 'groceries'`, [home])).rows[0].id
     await asDidem(() => db.query(`insert into public.list_items (list_id, name, section) values ($1, 'Butter', 'dairy')`, [list]))
     await skip(asDidem, [{ name: 'Butter', section: 'other' }])
     expect(await memory('butter')).toMatchObject({ section: 'dairy', times_added: 1, times_skipped: 1 })

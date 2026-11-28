@@ -65,7 +65,9 @@ beforeAll(async () => {
 
 describe('lists', () => {
   test('every household starts with one grocery list', async () => {
-    const { rows } = await db.query<{ kind: string; name: string }>(`select kind, name from public.lists`)
+    const { rows } = await db.query<{ kind: string; name: string }>(
+      `select kind, name from public.lists where kind = 'groceries'`,
+    )
     expect(rows).toEqual([
       { kind: 'groceries', name: 'Groceries' },
       { kind: 'groceries', name: 'Groceries' },
@@ -73,9 +75,10 @@ describe('lists', () => {
   })
 
   test('you only see your own household’s list', async () => {
-    const ours = await asDidem(() => db.query<{ id: string }>(`select id from public.lists`))
+    const grocery = `select id from public.lists where kind = 'groceries'`
+    const ours = await asDidem(() => db.query<{ id: string }>(grocery))
     expect(ours.rows).toEqual([{ id: list }])
-    const theirs = await asStranger(() => db.query<{ id: string }>(`select id from public.lists`))
+    const theirs = await asStranger(() => db.query<{ id: string }>(grocery))
     expect(theirs.rows).toHaveLength(1)
     expect(theirs.rows[0].id).not.toBe(list)
   })
