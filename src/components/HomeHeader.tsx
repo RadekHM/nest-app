@@ -40,7 +40,7 @@ export function HomeHeader({ members }: { members: Profile[] }) {
         )}
       </div>
       <span className="home-header__birds">
-        {members.map((m) => (
+        {members.filter((m) => !m.disabled).map((m) => (
           <BirdAvatar key={m.id} bird={m.avatar} size={38} className="home-header__bird" />
         ))}
       </span>

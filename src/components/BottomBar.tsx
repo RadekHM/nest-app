@@ -30,7 +30,7 @@ export function BottomBar({ route, pins, go, onEmptyPin }: Props) {
   const active = spots.findIndex((s) =>
     s.kind === 'pin'
       ? route.name === 'module' && route.key === s.module.key
-      : s.kind !== 'empty' && s.route.name === route.name,
+      : s.kind !== 'empty' && (s.route.name === route.name || (s.kind === 'us' && route.name === 'admin')),
   )
 
   return (

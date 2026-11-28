@@ -1,0 +1,156 @@
+.admin-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.admin-back {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border-radius: 18px;
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.admin-row,
+.admin-device {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.admin-row__icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.admin-row__icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.admin-row__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+}
+
+.admin-row__text span {
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+}
+
+.admin-person {
+  border-radius: 20px;
+  background: var(--surface-soft);
+}
+
+.admin-person__head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+}
+
+.admin-chevron {
+  color: var(--ink-soft);
+  transition: transform 0.3s var(--spring);
+}
+
+.admin-faded {
+  opacity: 0.45;
+  filter: grayscale(0.8);
+}
+
+.admin-off {
+  padding: 2px 10px;
+  border-radius: 10px;
+  background: var(--peach);
+  color: var(--peach-ink);
+  font-size: 0.75rem;
+  font-weight: 900;
+}
+
+.admin-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 12px 14px;
+  transform-origin: 50% 0;
+}
+
+.admin-actions .field input {
+  background: var(--surface);
+}
+
+.admin-add {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 20px;
+  background: var(--surface-soft);
+  transform-origin: 50% 0;
+}
+
+.admin-add .field input {
+  background: var(--surface);
+}
+
+.admin-note {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+}
+
+.admin-devices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.admin-devices + .admin-devices {
+  border-top: 1px solid var(--surface-soft);
+  padding-top: 12px;
+}
+
+.admin-devices__who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-devices__count {
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+
+.admin-device {
+  padding-left: 36px;
+}
+
+.admin-device .button--quiet {
+  min-height: 40px;
+  padding: 0 12px;
+}

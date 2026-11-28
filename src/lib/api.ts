@@ -16,6 +16,7 @@ export interface Profile {
   avatar: Bird
   role: Role
   pinned_modules: string[]
+  disabled: boolean
 }
 
 export interface ModuleSwitch {
@@ -29,6 +30,22 @@ export interface Household {
   name: string
   currency: string
 }
+
+export interface DeviceRow {
+  session_id: string
+  user_id: string
+  name: string | null
+  user_agent: string | null
+  created_at: string
+  last_seen_at: string | null
+  is_current: boolean
+}
+
+export type AdminAction =
+  | { action: 'create_user'; username: string; display_name: string; password: string }
+  | { action: 'rename_user'; user_id: string; display_name: string }
+  | { action: 'set_password'; user_id: string; password: string }
+  | { action: 'set_disabled'; user_id: string; disabled: boolean }
 
 export interface NestData {
   me: Profile
@@ -54,7 +71,7 @@ export function sessionIdOf(session: Session): string | null {
   }
 }
 
-const PROFILE_COLUMNS = 'id, household_id, username, display_name, avatar, role, pinned_modules'
+const PROFILE_COLUMNS = 'id, household_id, username, display_name, avatar, role, pinned_modules, disabled'
 
 export const api = {
   async getSession(): Promise<Session | null> {
@@ -129,6 +146,49 @@ export const api = {
         })
       : await supabase.from('devices').update({ name }).eq('session_id', sessionId)
     if (error) throw error
+  },
+
+  // ---- Admin only. The database and the Edge Function check the role too.
+
+  async setModule(householdId: string, key: string, enabled: boolean): Promise<void> {
+    const { error } = await supabase
+      .from('household_modules')
+      .update({ enabled })
+      .eq('household_id', householdId)
+      .eq('module_key', key)
+    if (error) throw error
+  },
+
+  /** Logged-in sessions: your own, or everyone's for the admin. */
+  async listDevices(): Promise<DeviceRow[]> {
+    const { data, error } = await supabase.rpc('list_devices')
+    if (error) throw error
+    return data as DeviceRow[]
+  },
+
+  async endSession(sessionId: string): Promise<void> {
+    const { error } = await supabase.rpc('end_session', { target: sessionId })
+    if (error) throw error
+  },
+
+  async endUserSessions(userId: string): Promise<void> {
+    const { error } = await supabase.rpc('end_user_sessions', { target: userId })
+    if (error) throw error
+  },
+
+  /** Calls the `admin` Edge Function. Resolves to an error message, or null. */
+  async admin(body: AdminAction): Promise<string | null> {
+    const { error } = await supabase.functions.invoke('admin', { body })
+    if (!error) return null
+    // The function answers { error: "..." } with a friendly message.
+    const context = (error as { context?: Response }).context
+    try {
+      const json = (await context?.json()) as { error?: string } | undefined
+      if (json?.error) return json.error
+    } catch {
+      // fall through
+    }
+    return error.message
   },
 }
 

@@ -109,3 +109,29 @@
 .us-ok {
   color: var(--accent);
 }
+
+.us-admin {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 26px;
+  background: var(--lilac);
+  color: var(--lilac-ink);
+  text-align: left;
+}
+
+.us-admin strong {
+  color: var(--ink);
+}
+
+.us-admin__icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 18px;
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}

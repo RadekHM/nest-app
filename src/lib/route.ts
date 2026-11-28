@@ -1,13 +1,19 @@
-// A tiny hash router: #/ (Home), #/all, #/us and #/m/<module>. Hash URLs work
+// A tiny hash router: #/ (Home), #/all, #/us, #/admin and #/m/<module>. Hash URLs work
 // on GitHub Pages without server rewrites, and the phone's back gesture works.
 import { useEffect, useState } from 'react'
 
-export type Route = { name: 'home' } | { name: 'all' } | { name: 'us' } | { name: 'module'; key: string }
+export type Route =
+  | { name: 'home' }
+  | { name: 'all' }
+  | { name: 'us' }
+  | { name: 'admin' }
+  | { name: 'module'; key: string }
 
 export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#\/?/, '')
   if (path === 'all') return { name: 'all' }
   if (path === 'us') return { name: 'us' }
+  if (path === 'admin') return { name: 'admin' }
   const m = /^m\/([a-z][a-z0-9_]*)$/.exec(path)
   if (m) return { name: 'module', key: m[1] }
   return { name: 'home' }
@@ -21,6 +27,8 @@ export function hrefOf(route: Route): string {
       return '#/all'
     case 'us':
       return '#/us'
+    case 'admin':
+      return '#/admin'
     case 'module':
       return `#/m/${route.key}`
   }
