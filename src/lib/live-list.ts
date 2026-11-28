@@ -108,7 +108,7 @@ export function upsertRow(items: ListItem[], row: ListItem): ListItem[] {
 const outboxKey = (listId: string) => `nest.outbox.${listId}`
 const cacheKey = (listId: string) => `nest.list.${listId}`
 
-function readJson<T>(key: string, fallback: T): T {
+export function readJson<T>(key: string, fallback: T): T {
   const raw = readLocal(key)
   if (!raw) return fallback
   try {
@@ -129,11 +129,11 @@ export const saved = {
  * Sends waiting changes in order until one can't go for lack of signal.
  * Returns what is still waiting and what the server refused.
  */
-export async function flush(
-  ops: ListOp[],
-  send: (op: ListOp) => Promise<void>,
-): Promise<{ waiting: ListOp[]; refused: ListOp[] }> {
-  const refused: ListOp[] = []
+export async function flush<Op = ListOp>(
+  ops: Op[],
+  send: (op: Op) => Promise<void>,
+): Promise<{ waiting: Op[]; refused: Op[] }> {
+  const refused: Op[] = []
   for (let i = 0; i < ops.length; i++) {
     try {
       await send(ops[i])

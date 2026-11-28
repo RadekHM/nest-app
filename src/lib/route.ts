@@ -1,5 +1,6 @@
-// A tiny hash router: #/ (Home), #/all, #/us, #/admin and #/m/<module>. Hash URLs work
-// on GitHub Pages without server rewrites, and the phone's back gesture works.
+// A tiny hash router: #/ (Home), #/all, #/us, #/admin and #/m/<module>, with
+// optional pages inside a module (#/m/recipes/<id>/edit). Hash URLs work on
+// GitHub Pages without server rewrites, and the phone's back gesture works.
 import { useEffect, useState } from 'react'
 
 export type Route =
@@ -7,15 +8,18 @@ export type Route =
   | { name: 'all' }
   | { name: 'us' }
   | { name: 'admin' }
-  | { name: 'module'; key: string }
+  | { name: 'module'; key: string; sub?: string[] }
 
 export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#\/?/, '')
   if (path === 'all') return { name: 'all' }
   if (path === 'us') return { name: 'us' }
   if (path === 'admin') return { name: 'admin' }
-  const m = /^m\/([a-z][a-z0-9_]*)$/.exec(path)
-  if (m) return { name: 'module', key: m[1] }
+  const m = /^m\/([a-z][a-z0-9_]*)((?:\/[A-Za-z0-9_-]+)*)\/?$/.exec(path)
+  if (m) {
+    const sub = m[2].split('/').filter(Boolean)
+    return sub.length ? { name: 'module', key: m[1], sub } : { name: 'module', key: m[1] }
+  }
   return { name: 'home' }
 }
 
@@ -30,7 +34,7 @@ export function hrefOf(route: Route): string {
     case 'admin':
       return '#/admin'
     case 'module':
-      return `#/m/${route.key}`
+      return `#/m/${[route.key, ...(route.sub ?? [])].join('/')}`
   }
 }
 

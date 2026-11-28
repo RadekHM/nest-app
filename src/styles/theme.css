@@ -14,11 +14,13 @@
   --peach: #f8dccb;
   --lilac: #e3ddf2;
   --sky: #d6e6f2;
+  --butter: #f6e8bd;
   --nav: #23302a;
   --mint-ink: #2d5037;
   --peach-ink: #7a3e22;
   --lilac-ink: #4e3f7a;
   --sky-ink: #2e5574;
+  --butter-ink: #6b5214;
   --danger: #a2462b;
 
   --radius-s: 12px;
@@ -50,11 +52,13 @@
     --peach: #4a3329;
     --lilac: #3a3450;
     --sky: #2b3e4d;
+    --butter: #463d25;
     --nav: #0f1511;
     --mint-ink: #cfe5d2;
     --peach-ink: #f8dccb;
     --lilac-ink: #e3ddf2;
     --sky-ink: #d6e6f2;
+    --butter-ink: #f6e8bd;
     --danger: #f0a58c;
   }
 }

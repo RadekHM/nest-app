@@ -1,0 +1,263 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { describe, expect, test, vi } from 'vitest'
+import App from '../../App'
+import type { Book, Recipe } from '../../lib/recipe-book'
+import { DIDEM, fakeApi, RADEK, recipeRow } from '../../test/fakeApi'
+
+// Photos are shrunk with a canvas, which the test browser doesn't have.
+vi.mock('../../lib/photo', () => ({ shrinkPhoto: vi.fn(async () => new Blob(['jpeg'], { type: 'image/jpeg' })) }))
+
+const LASAGNE = recipeRow('Lasagne', {
+  yield_amount: 1,
+  ingredients: [
+    { heading: 'Sauce' },
+    { name: 'minced beef', amount: 125, unit: 'g' },
+    { name: 'onion', amount: 0.5, note: 'finely chopped' },
+    { name: 'salt' },
+  ],
+  steps: ['Brown the mince.', 'Bake for 25 min.'],
+  tags: ['Dinner'],
+  minutes: 60,
+})
+
+const PANCAKES = recipeRow('Pancakes', {
+  yield_amount: 12,
+  yield_unit: 'pieces',
+  ingredients: [
+    { name: 'egg', amount: 3 },
+    { name: 'melk', amount: 5, unit: 'dl' },
+  ],
+  tags: ['Breakfast'],
+  created_at: '2026-11-28T11:00:00Z',
+})
+
+function open(hash = '#/m/recipes', book: Partial<Book> = { recipes: [LASAGNE, PANCAKES] }) {
+  window.location.hash = hash
+  const fake = fakeApi({ loggedIn: true, enabled: ['recipes'], book })
+  render(<App api={fake.api} />)
+  return fake
+}
+
+const go = (hash: string) => act(() => {
+  window.location.hash = hash
+  window.dispatchEvent(new HashChangeEvent('hashchange'))
+})
+
+const field = (name: string) => screen.getByLabelText(name, { exact: false }) as HTMLInputElement | HTMLTextAreaElement
+const type = (name: string, value: string) => fireEvent.change(field(name), { target: { value } })
+
+describe('the recipe book', () => {
+  test('shows every recipe, newest first, with what it makes', async () => {
+    open()
+    const grid = await screen.findByRole('list', { name: 'Recipes' })
+    const cards = within(grid).getAllByRole('link')
+    expect(cards.map((c) => c.textContent)).toEqual([
+      expect.stringContaining('Pancakes'),
+      expect.stringContaining('Lasagne'),
+    ])
+    expect(cards[1]).toHaveTextContent('Serves 1 · 60 min')
+    expect(cards[0]).toHaveTextContent('Makes 12 pieces')
+    expect(screen.getByText('2 recipes')).toBeInTheDocument()
+  })
+
+  test('search looks in names and ingredients', async () => {
+    open()
+    await screen.findByRole('list', { name: 'Recipes' })
+    fireEvent.change(screen.getByLabelText('Search recipes'), { target: { value: 'melk' } })
+    expect(within(screen.getByRole('list', { name: 'Recipes' })).getAllByRole('link')).toHaveLength(1)
+    expect(screen.getByRole('link', { name: /Pancakes/ })).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Search recipes'), { target: { value: 'soup' } })
+    expect(screen.getByText(/Nothing matches “soup”/)).toBeInTheDocument()
+  })
+
+  test('tags filter the book', async () => {
+    open()
+    await screen.findByRole('list', { name: 'Recipes' })
+    fireEvent.click(screen.getByRole('button', { name: 'Dinner' }))
+    expect(within(screen.getByRole('list', { name: 'Recipes' })).getAllByRole('link')).toHaveLength(1)
+    expect(screen.getByRole('link', { name: /Lasagne/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Dinner' }))
+    expect(within(screen.getByRole('list', { name: 'Recipes' })).getAllByRole('link')).toHaveLength(2)
+  })
+
+  test('an empty book invites the first recipe', async () => {
+    open('#/m/recipes', {})
+    expect(await screen.findByText('Your first recipe goes here')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Write a recipe' }))
+    expect(await screen.findByRole('heading', { name: 'New recipe' })).toBeInTheDocument()
+  })
+
+  test('a recipe added on the other phone shows up live', async () => {
+    const fake = open()
+    await screen.findByRole('list', { name: 'Recipes' })
+    act(() => fake.book.live?.onRecipe(recipeRow('Soup', { created_at: '2026-11-28T12:00:00Z' })))
+    expect(screen.getByRole('link', { name: /Soup/ })).toBeInTheDocument()
+    expect(screen.getByText('3 recipes')).toBeInTheDocument()
+  })
+
+  test('the Home card counts the recipes', async () => {
+    window.location.hash = '#/'
+    const fake = fakeApi({ loggedIn: true, enabled: ['recipes'], book: { recipes: [LASAGNE, PANCAKES] } })
+    render(<App api={fake.api} />)
+    const card = await screen.findByRole('button', { name: 'Recipes' })
+    await waitFor(() => expect(card).toHaveTextContent('2 recipes'))
+  })
+})
+
+describe('one recipe', () => {
+  test('shows its ingredients in groups, its steps, and who wrote it', async () => {
+    open(`#/m/recipes/${LASAGNE.id}`)
+    expect(await screen.findByRole('heading', { name: 'Lasagne' })).toBeInTheDocument()
+    expect(screen.getByText('by Didem')).toBeInTheDocument()
+    const ingredients = screen.getByRole('region', { name: 'Ingredients' })
+    expect(within(ingredients).getByText('Sauce')).toBeInTheDocument()
+    expect(within(ingredients).getByText('125 g')).toBeInTheDocument()
+    expect(within(ingredients).getByText(', finely chopped')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Method' })).getAllByRole('listitem')).toHaveLength(2)
+  })
+
+  test('cooking for more people scales every amount', async () => {
+    open(`#/m/recipes/${LASAGNE.id}`)
+    const ingredients = await screen.findByRole('region', { name: 'Ingredients' })
+    expect(within(ingredients).getByText('Serves 1')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Make more' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Make more' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Make more' }))
+    expect(within(ingredients).getByText('Serves 4')).toBeInTheDocument()
+    expect(within(ingredients).getByText('500 g')).toBeInTheDocument()
+    expect(within(ingredients).getByText('2')).toBeInTheDocument()
+  })
+
+  test('a batch recipe doubles and halves', async () => {
+    open(`#/m/recipes/${PANCAKES.id}`)
+    const ingredients = await screen.findByRole('region', { name: 'Ingredients' })
+    fireEvent.click(screen.getByRole('button', { name: 'Make more' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Make more' }))
+    expect(within(ingredients).getByText(/Makes 24 pieces/)).toBeInTheDocument()
+    expect(within(ingredients).getByText('10 dl')).toBeInTheDocument()
+  })
+
+  test('hearts: one each, and two make a tiny nest', async () => {
+    const fake = open(`#/m/recipes/${LASAGNE.id}`, { recipes: [LASAGNE], hearts: [{ recipe_id: LASAGNE.id, profile_id: DIDEM.id }] })
+    fireEvent.click(await screen.findByRole('button', { name: /Love this/ }))
+    expect(screen.getByRole('button', { name: /Loved/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('img', { name: 'You both love this' })).toBeInTheDocument()
+    await waitFor(() => expect(fake.book.data.hearts).toContainEqual({ recipe_id: LASAGNE.id, profile_id: RADEK.id }))
+
+    fireEvent.click(screen.getByRole('button', { name: /Loved/ }))
+    await waitFor(() => expect(fake.book.data.hearts).toEqual([{ recipe_id: LASAGNE.id, profile_id: DIDEM.id }]))
+  })
+
+  test('the photo comes from the private bucket', async () => {
+    open(`#/m/recipes/${LASAGNE.id}`, { recipes: [{ ...LASAGNE, photo_path: 'hh/lasagne-1.jpg' }] })
+    await screen.findByRole('heading', { name: 'Lasagne' })
+    await waitFor(() => expect(document.querySelector('.recipe__photo img')).toHaveAttribute('src', 'https://photos.test/hh/lasagne-1.jpg'))
+  })
+})
+
+describe('writing a recipe', () => {
+  test('saves by itself, reading each line the way it was typed', async () => {
+    const fake = open('#/m/recipes')
+    fireEvent.click(await screen.findByRole('button', { name: '+ New' }))
+    await screen.findByRole('heading', { name: 'New recipe' })
+    type('Name', 'Mercimek soup')
+    type('Ingredients', 'For the soup:\n200 g red lentils\n1 onion, chopped\n1 ss tomatpuré\nSalt')
+    type('Method', '1. Fry the onion.\n2. Add the rest and simmer for 25 min.')
+    type('Tags', 'dinner, quick')
+
+    await waitFor(() => expect(fake.book.sent.map((op) => op.kind)).toContain('create'), { timeout: 2000 })
+    const created = fake.book.data.recipes.find((r) => r.title === 'Mercimek soup') as Recipe
+    expect(created.ingredients).toEqual([
+      { heading: 'For the soup' },
+      { name: 'red lentils', amount: 200, unit: 'g' },
+      { name: 'onion', amount: 1, note: 'chopped' },
+      { name: 'tomatpuré', amount: 1, unit: 'ss' },
+      { name: 'Salt' },
+    ])
+    expect(created.steps).toEqual(['Fry the onion.', 'Add the rest and simmer for 25 min.'])
+    expect(created.tags).toEqual(['Dinner', 'Quick'])
+    expect(created.yield_amount).toBe(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(await screen.findByRole('heading', { name: 'Mercimek soup' })).toBeInTheDocument()
+  })
+
+  test('changes to an existing recipe send only what changed', async () => {
+    const fake = open(`#/m/recipes/${LASAGNE.id}/edit`)
+    await screen.findByRole('heading', { name: 'Edit recipe' })
+    expect(field('Ingredients')).toHaveValue('Sauce:\n125 g minced beef\n½ onion, finely chopped\nsalt')
+    type('Minutes', '45')
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    await waitFor(() => expect(fake.book.sent).toEqual([{ kind: 'update', id: LASAGNE.id, patch: { minutes: 45 } }]))
+    expect(await screen.findByText('45 min')).toBeInTheDocument()
+  })
+
+  test('nothing is saved until the recipe has a name', async () => {
+    const fake = open('#/m/recipes')
+    fireEvent.click(await screen.findByRole('button', { name: '+ New' }))
+    await screen.findByRole('heading', { name: 'New recipe' })
+    type('Ingredients', '2 eggs')
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    await screen.findByRole('list', { name: 'Recipes' })
+    expect(fake.book.sent).toEqual([])
+  })
+
+  test('pasting a whole recipe fills in the boxes', async () => {
+    open('#/m/recipes')
+    fireEvent.click(await screen.findByRole('button', { name: '+ New' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Paste a whole recipe' }))
+    fireEvent.change(screen.getByLabelText('Paste it here'), {
+      target: { value: 'Pannekaker\nIngredienser:\n3 egg\n5 dl melk\nFremgangsmåte:\nVisp alt sammen.\nStek i smør.' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Fill in the boxes' }))
+    expect(field('Name')).toHaveValue('Pannekaker')
+    expect(field('Ingredients')).toHaveValue('3 egg\n5 dl melk')
+    expect(field('Method')).toHaveValue('Visp alt sammen.\nStek i smør.')
+  })
+
+  test('a photo is shrunk, uploaded to our folder and saved on the recipe', async () => {
+    const fake = open(`#/m/recipes/${LASAGNE.id}/edit`)
+    await screen.findByRole('heading', { name: 'Edit recipe' })
+    URL.createObjectURL = vi.fn(() => 'blob:preview')
+    URL.revokeObjectURL = vi.fn()
+    fireEvent.change(screen.getByLabelText('Choose a photo'), { target: { files: [new File(['big'], 'IMG_0001.HEIC', { type: 'image/heic' })] } })
+    await waitFor(() => expect(fake.book.photos.size).toBe(1))
+    const [path] = [...fake.book.photos.keys()]
+    expect(path).toMatch(new RegExp(`^hh/${LASAGNE.id}-[a-z0-9]+\\.jpg$`))
+    await waitFor(() => expect(fake.book.sent).toEqual([{ kind: 'update', id: LASAGNE.id, patch: { photo_path: path } }]), { timeout: 2000 })
+  })
+
+  test('deleting can be undone', async () => {
+    const fake = open(`#/m/recipes/${LASAGNE.id}/edit`)
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete recipe' }))
+    const grid = await screen.findByRole('list', { name: 'Recipes' })
+    expect(within(grid).queryByRole('link', { name: /Lasagne/ })).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('Lasagne deleted')
+    await waitFor(() => expect(fake.book.data.recipes.find((r) => r.id === LASAGNE.id)?.archived_at).not.toBeNull())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(await within(grid).findByRole('link', { name: /Lasagne/ })).toBeInTheDocument()
+    await waitFor(() => expect(fake.book.data.recipes.find((r) => r.id === LASAGNE.id)?.archived_at).toBeNull())
+  })
+
+  test('works without signal, and sends it all when the signal is back', async () => {
+    const fake = open('#/m/recipes')
+    await screen.findByRole('list', { name: 'Recipes' })
+    fake.book.offline = true
+    fireEvent.click(screen.getByRole('button', { name: '+ New' }))
+    await screen.findByRole('heading', { name: 'New recipe' })
+    type('Name', 'Offline cake')
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(await screen.findByRole('heading', { name: 'Offline cake' })).toBeInTheDocument()
+    expect(fake.book.data.recipes.some((r) => r.title === 'Offline cake')).toBe(false)
+
+    fake.book.offline = false
+    act(() => {
+      window.dispatchEvent(new Event('online'))
+    })
+    await waitFor(() => expect(fake.book.data.recipes.some((r) => r.title === 'Offline cake')).toBe(true))
+    go('#/m/recipes')
+    expect(await screen.findByRole('link', { name: /Offline cake/ })).toBeInTheDocument()
+  })
+})

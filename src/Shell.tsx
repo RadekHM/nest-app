@@ -23,7 +23,7 @@ export function Shell() {
       {route.name === 'all' && <All go={go} />}
       {route.name === 'us' && <Us go={go} />}
       {route.name === 'admin' && <Admin go={go} />}
-      {route.name === 'module' && <ModuleScreen key={route.key} moduleKey={route.key} go={go} />}
+      {route.name === 'module' && <ModuleScreen key={route.key} moduleKey={route.key} sub={route.sub ?? []} go={go} />}
       <BottomBar
         route={route}
         pins={pins}
