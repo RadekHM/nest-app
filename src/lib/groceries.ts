@@ -106,12 +106,56 @@ add(
     'battery,bulb,candle,cleaner,bleach,nappy,diaper,wipes,razor,cotton,plaster,lotion,sunscreen,laundry,softener',
 )
 
+// The same in Norwegian, for recipes written that way ("2 dl melk").
+add(
+  'fruit_veg',
+  'eple,banan,appelsin,sitron,pære,drue,bær,jordbær,blåbær,bringebær,ananas,avokado,plomme,fersken,klementin,' +
+    'tomat,agurk,spinat,grønnkål,kål,brokkoli,blomkål,gulrot,gulrøtter,potet,løk,rødløk,vårløk,sjalottløk,hvitløk,ingefær,' +
+    'sopp,champignon,purre,selleri,erter,persille,koriander,basilikum,mynte,rosmarin,timian,rødbete,reddik,søtpotet,gresskar,asparges,frukt,grønnsaker',
+)
+add('bread', 'brød,rundstykke,bolle,baguett,lefse,kake,tortillalefse')
+add(
+  'meat_fish',
+  'kylling,kyllingfilet,storfe,svin,svinekjøtt,lammekjøtt,kjøttdeig,karbonadedeig,biff,pølse,skinke,kalkun,kjøttboller,kotelett,filet,ribbe,' +
+    'fisk,laks,torsk,tunfisk,reker,makrell,ørret,sei,hyse,sild,krabbe,hummer,blåskjell,fiskekaker,kjøtt',
+)
+add(
+  'dairy',
+  'melk,helmelk,lettmelk,skummet melk,fløte,kremfløte,matfløte,smør,ost,eggeplomme,eggehvite,rømme,lettrømme,kesam,kvarg,kremost,gulost,revet ost',
+)
+add(
+  'dry_goods',
+  'spagetti,nudler,ris,mel,hvetemel,sammalt hvete,maisenna,sukker,melis,brunt sukker,olje,olivenolje,rapsolje,eddik,havregryn,linser,kikerter,bønner,' +
+    'hermetikk,buljong,saus,sennep,krydder,kanel,kardemomme,spisskummen,karri,honning,syltetøy,sjokolade,kakao,kaffe,te,bakepulver,natron,gjær,tørrgjær,' +
+    'vaniljesukker,vaniljestang,vanilje,nøtter,mandler,rosiner,soyasaus,soy sauce,tomatpuré,tomato paste,hakkede tomater,chopped tomatoes,kokosmelk,coconut milk,' +
+    'black pepper,white pepper,sort pepper,kvernet pepper,peppercorn,salt and pepper,salt og pepper,cornflour,cornstarch,breadcrumbs,panko,sesame,sesam',
+)
+add('frozen', 'frossen,frosne,iskrem,frosne erter')
+add('drinks', 'vann,brus,øl,vin,saft,eplemost')
+
 function lookup(phrase: string): Section | undefined {
   if (WORDS[phrase]) return WORDS[phrase]
   // Plurals: tomatoes, berries, potatoes, eggs.
   if (phrase.endsWith('ies') && WORDS[`${phrase.slice(0, -3)}y`]) return WORDS[`${phrase.slice(0, -3)}y`]
   if (phrase.endsWith('oes') && WORDS[phrase.slice(0, -2)]) return WORDS[phrase.slice(0, -2)]
   if (phrase.endsWith('s') && WORDS[phrase.slice(0, -1)]) return WORDS[phrase.slice(0, -1)]
+  // Norwegian plurals: tomater, poteter, epler, løkene.
+  for (const ending of ['ene', 'er', 'r', 'e']) {
+    if (phrase.endsWith(ending) && WORDS[phrase.slice(0, -ending.length)]) return WORDS[phrase.slice(0, -ending.length)]
+  }
+  return undefined
+}
+
+/**
+ * Norwegian (and some English) foods are often one joined-up word:
+ * "kremfløte" ends in "fløte", "buttermilk" in "milk". Finds the longest
+ * known food of 4+ letters that the word ends with.
+ */
+function lookupEnding(word: string): Section | undefined {
+  for (let i = 1; i <= word.length - 4; i++) {
+    const hit = lookup(word.slice(i))
+    if (hit) return hit
+  }
   return undefined
 }
 
@@ -134,6 +178,10 @@ export function guessSection(name: string, memory: ReadonlyMap<string, Section> 
   ]
   for (const phrase of candidates) {
     const hit = phrase && lookup(phrase)
+    if (hit) return hit
+  }
+  for (const word of [...words].reverse()) {
+    const hit = lookupEnding(word)
     if (hit) return hit
   }
   return 'other'
