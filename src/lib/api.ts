@@ -4,6 +4,7 @@ import type { PostgrestError, Session } from '@supabase/supabase-js'
 import type { Bird } from './birds'
 import type { Section } from './groceries'
 import { SendError, type ListItem, type ListOp } from './live-list'
+import type { Book, BookOp, Cooked, Heart, Recipe } from './recipe-book'
 import { supabase } from './supabase'
 
 export const EMAIL_DOMAIN = 'nest.home'
@@ -83,6 +84,16 @@ export interface LiveHandle {
   announce: (tickedAt: string | null) => void
 }
 
+export interface BookHandlers {
+  onRecipe: (row: Recipe) => void
+  onHeart: (row: Heart) => void
+  onUnheart: (row: Heart) => void
+  onCooked: (row: Cooked) => void
+  onUncooked: (id: string) => void
+  /** True once live updates are flowing, false when the connection drops. */
+  onStatus: (live: boolean) => void
+}
+
 export interface NestData {
   me: Profile
   members: Profile[]
@@ -113,6 +124,12 @@ function sendError(error: PostgrestError): SendError {
 }
 
 const ITEM_COLUMNS = 'id, list_id, name, quantity, got, unit, note, section, added_by, done_at, done_by, created_at, updated_at'
+
+const RECIPE_COLUMNS =
+  'id, title, yield_amount, yield_unit, minutes, ingredients, steps, notes, tags, photo_path, source, created_by, updated_by, created_at, updated_at, archived_at'
+
+/** Signed photo links last a week; the phone asks for fresh ones each time the book opens. */
+const PHOTO_LINK_SECONDS = 7 * 24 * 60 * 60
 
 const PROFILE_COLUMNS = 'id, household_id, username, display_name, avatar, role, pinned_modules, disabled'
 
@@ -290,6 +307,101 @@ export const api = {
         void channel.track({ user_id: userId, ticked_at: at })
       },
     }
+  },
+
+  // ---- Recipes
+
+  /** The whole recipe book (it's small), with hearts and the Done cooking log. */
+  async recipeBook(): Promise<Book> {
+    const [recipes, hearts, cooked] = await Promise.all([
+      supabase.from('recipes').select(RECIPE_COLUMNS).is('archived_at', null).order('created_at'),
+      supabase.from('recipe_hearts').select('recipe_id, profile_id'),
+      supabase.from('recipe_cooked').select('id, recipe_id, cooked_by, cooked_at').order('cooked_at'),
+    ])
+    if (recipes.error) throw recipes.error
+    if (hearts.error) throw hearts.error
+    if (cooked.error) throw cooked.error
+    return { recipes: recipes.data as Recipe[], hearts: hearts.data as Heart[], cooked: cooked.data as Cooked[] }
+  },
+
+  /** Sends one change from the recipe outbox. Throws a SendError that says whether to try again. */
+  async sendBookOp(op: BookOp): Promise<void> {
+    let error: PostgrestError | null
+    switch (op.kind) {
+      case 'create':
+        ;({ error } = await supabase.from('recipes').insert(op.recipe))
+        if (error?.code === '23505') error = null
+        break
+      case 'update':
+        ;({ error } = await supabase.from('recipes').update(op.patch).eq('id', op.id))
+        break
+      case 'heart':
+        ;({ error } = await supabase.from('recipe_hearts').insert({ recipe_id: op.recipe_id }))
+        if (error?.code === '23505') error = null
+        break
+      case 'unheart':
+        // The security rules only let you remove your own heart, so this
+        // takes away yours and leaves the other one.
+        ;({ error } = await supabase.from('recipe_hearts').delete().eq('recipe_id', op.recipe_id))
+        break
+      case 'cooked':
+        ;({ error } = await supabase.from('recipe_cooked').insert({ id: op.id, recipe_id: op.recipe_id }))
+        if (error?.code === '23505') error = null
+        break
+      case 'uncooked':
+        ;({ error } = await supabase.from('recipe_cooked').delete().eq('id', op.id))
+        break
+    }
+    if (error) throw sendError(error)
+  },
+
+  /** Live updates for the recipe book. Realtime checks the security rules first. */
+  subscribeBook(handlers: BookHandlers): () => void {
+    const channel = supabase.channel('recipes')
+    channel
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'recipes' }, (payload) => {
+        if (payload.eventType !== 'DELETE') handlers.onRecipe(payload.new as Recipe)
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'recipe_hearts' }, (payload) =>
+        handlers.onHeart(payload.new as Heart),
+      )
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'recipe_hearts' }, (payload) =>
+        handlers.onUnheart(payload.old as Heart),
+      )
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'recipe_cooked' }, (payload) =>
+        handlers.onCooked(payload.new as Cooked),
+      )
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'recipe_cooked' }, (payload) => {
+        const id = (payload.old as { id?: string }).id
+        if (id) handlers.onUncooked(id)
+      })
+      .subscribe((status) => handlers.onStatus(status === 'SUBSCRIBED'))
+    return () => void supabase.removeChannel(channel)
+  },
+
+  /** Uploads a (shrunk) photo to the household's folder in the private bucket. */
+  async uploadRecipePhoto(path: string, photo: Blob): Promise<void> {
+    const { error } = await supabase.storage.from('recipe-photos').upload(path, photo, {
+      contentType: 'image/jpeg',
+      cacheControl: '31536000',
+      upsert: false,
+    })
+    if (error) throw error
+  },
+
+  /** Best effort: tidies away a photo that was replaced. */
+  async removeRecipePhoto(path: string): Promise<void> {
+    await supabase.storage.from('recipe-photos').remove([path])
+  },
+
+  /** Short-lived links to show private photos, by path. */
+  async recipePhotoLinks(paths: string[]): Promise<Record<string, string>> {
+    if (!paths.length) return {}
+    const { data, error } = await supabase.storage.from('recipe-photos').createSignedUrls(paths, PHOTO_LINK_SECONDS)
+    if (error) throw error
+    const links: Record<string, string> = {}
+    for (const row of data) if (row.path && row.signedUrl) links[row.path] = row.signedUrl
+    return links
   },
 
   // ---- Admin only. The database and the Edge Function check the role too.

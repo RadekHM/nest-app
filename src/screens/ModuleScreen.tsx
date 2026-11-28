@@ -4,12 +4,12 @@ import type { Route } from '../lib/route'
 import './ModuleScreen.css'
 
 /** Opens a module, or shows a little egg for one that isn't built yet. */
-export function ModuleScreen({ moduleKey, go }: { moduleKey: string; go: (to: Route) => void }) {
+export function ModuleScreen({ moduleKey, sub = [], go }: { moduleKey: string; sub?: string[]; go: (to: Route) => void }) {
   const { data } = useReady()
   const def = moduleByKey(moduleKey)
   const on = data.modules.some((s) => s.module_key === moduleKey && s.enabled)
 
-  if (def && on && def.Screen) return <def.Screen />
+  if (def && on && def.Screen) return <def.Screen sub={sub} go={go} />
 
   return (
     <main className="screen rise">

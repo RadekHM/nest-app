@@ -3,8 +3,11 @@
 // switch for each key. To add a module: add an entry here and a row for its
 // key in a migration.
 import type { ReactNode } from 'react'
+import type { Route } from '../lib/route'
 import { Groceries } from './groceries/Groceries'
 import { GroceriesBlurb } from './groceries/GroceriesBlurb'
+import { Recipes } from './recipes/Recipes'
+import { RecipesBlurb } from './recipes/RecipesBlurb'
 
 export interface ModuleDef {
   key: string
@@ -17,8 +20,11 @@ export interface ModuleDef {
   tint: string
   ink: string
   icon: ReactNode
-  /** The module's screen. Undefined until the module is built. */
-  Screen?: () => ReactNode
+  /**
+   * The module's screen. Undefined until the module is built. `sub` is the
+   * page inside the module (#/m/recipes/<id>/edit gives ['<id>', 'edit']).
+   */
+  Screen?: (props: { sub: string[]; go: (to: Route) => void }) => ReactNode
 }
 
 const svg = (ink: string, paths: ReactNode) => (
@@ -52,6 +58,22 @@ export const MODULES: ModuleDef[] = [
         <path d="M5 9h14l-1.5 10a2 2 0 0 1-2 1.7h-7a2 2 0 0 1-2-1.7Z" />
         <path d="M9 9V7a3 3 0 0 1 6 0v2" />
         <path d="M9.5 13v4M14.5 13v4" />
+      </>,
+    ),
+  },
+  {
+    key: 'recipes',
+    name: 'Recipes',
+    blurb: 'Our recipe book',
+    Blurb: RecipesBlurb,
+    Screen: Recipes,
+    tint: 'var(--butter)',
+    ink: 'var(--butter-ink)',
+    icon: svg(
+      'currentColor',
+      <>
+        <path d="M7 10a5 5 0 0 1 2.6-4.4 3.5 3.5 0 0 1 4.8 0A5 5 0 0 1 17 10a3 3 0 0 1-1 5.8H8A3 3 0 0 1 7 10Z" />
+        <path d="M8 16v3a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-3" />
       </>,
     ),
   },

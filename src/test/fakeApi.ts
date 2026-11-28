@@ -2,8 +2,9 @@
 // Supabase. It records calls and lets a test log someone in or out.
 import type { Session } from '@supabase/supabase-js'
 import { vi } from 'vitest'
-import type { AdminAction, Api, DeviceRow, LiveHandlers, MemoryRow, NestData, Profile } from '../lib/api'
+import type { AdminAction, Api, BookHandlers, DeviceRow, LiveHandlers, MemoryRow, NestData, Profile } from '../lib/api'
 import { applyOp, SendError, type ListItem, type ListOp } from '../lib/live-list'
+import { applyBookOp, NEW_RECIPE, type Book, type BookOp, type Recipe } from '../lib/recipe-book'
 
 export const RADEK: Profile = {
   id: 'u-radek',
@@ -46,6 +47,7 @@ interface Options {
   loadFails?: boolean
   devices?: DeviceRow[]
   items?: ListItem[]
+  book?: Partial<Book>
 }
 
 export const LIST_ID = 'list-1'
@@ -66,6 +68,21 @@ export function itemRow(name: string, extra: Partial<ListItem> = {}): ListItem {
     done_by: null,
     created_at: '2026-11-28T10:00:00Z',
     updated_at: '2026-11-28T10:00:00Z',
+    ...extra,
+  }
+}
+
+/** A recipe as the server would send it. */
+export function recipeRow(title: string, extra: Partial<Recipe> = {}): Recipe {
+  return {
+    ...NEW_RECIPE,
+    id: `recipe-${title.toLowerCase().replace(/\W+/g, '-')}`,
+    title,
+    created_by: 'u-didem',
+    updated_by: 'u-didem',
+    created_at: '2026-11-28T10:00:00Z',
+    updated_at: '2026-11-28T10:00:00Z',
+    archived_at: null,
     ...extra,
   }
 }
@@ -110,6 +127,19 @@ export function fakeApi(opts: Options = {}) {
     sent: [] as ListOp[],
   }
 
+  // The recipe book "on the server".
+  const book = {
+    data: {
+      recipes: (opts.book?.recipes ?? []).map((r) => ({ ...r })),
+      hearts: (opts.book?.hearts ?? []).map((h) => ({ ...h })),
+      cooked: (opts.book?.cooked ?? []).map((c) => ({ ...c })),
+    } as Book,
+    offline: false,
+    live: null as BookHandlers | null,
+    sent: [] as BookOp[],
+    photos: new Map<string, Blob>(),
+  }
+
   const setSession = (s: Session | null) => {
     session = s
     listener?.(s)
@@ -119,7 +149,7 @@ export function fakeApi(opts: Options = {}) {
     me: { ...me },
     members: [{ ...me }, ...others.map((p) => ({ ...p }))].sort((a, b) => (a.id === RADEK.id ? -1 : b.id === RADEK.id ? 1 : 0)),
     household: { id: 'hh', name: householdName, currency: 'NOK' },
-    modules: ['groceries', 'todos', 'wishlists', 'finances'].map((key, i) => ({
+    modules: ['groceries', 'recipes', 'todos', 'wishlists', 'finances'].map((key, i) => ({
       module_key: key,
       enabled: enabled.has(key),
       sort_order: i + 1,
@@ -190,6 +220,30 @@ export function fakeApi(opts: Options = {}) {
         announce: vi.fn(),
       }
     }),
+    recipeBook: vi.fn(async (): Promise<Book> => {
+      if (book.offline) throw new Error('offline')
+      return structuredClone({ ...book.data, recipes: book.data.recipes.filter((r) => !r.archived_at) })
+    }),
+    sendBookOp: vi.fn(async (op: BookOp) => {
+      if (book.offline) throw new SendError('Failed to fetch', true)
+      book.sent.push(op)
+      book.data = applyBookOp(book.data, op, me.id)
+    }),
+    subscribeBook: vi.fn((handlers: BookHandlers) => {
+      book.live = handlers
+      handlers.onStatus(true)
+      return () => {
+        book.live = null
+      }
+    }),
+    uploadRecipePhoto: vi.fn(async (path: string, photo: Blob) => {
+      if (book.offline) throw new Error('offline')
+      book.photos.set(path, photo)
+    }),
+    removeRecipePhoto: vi.fn(async (path: string) => {
+      book.photos.delete(path)
+    }),
+    recipePhotoLinks: vi.fn(async (paths: string[]) => Object.fromEntries(paths.map((p) => [p, `https://photos.test/${p}`]))),
     admin: vi.fn(async (body: AdminAction): Promise<string | null> => {
       switch (body.action) {
         case 'create_user':
@@ -213,5 +267,5 @@ export function fakeApi(opts: Options = {}) {
     }),
   } satisfies Api
 
-  return { api, setSession, list }
+  return { api, setSession, list, book }
 }

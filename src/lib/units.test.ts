@@ -4,7 +4,7 @@ import { loginEmail, sessionIdOf } from './api'
 import { suggestDeviceName } from './device'
 import { greeting } from './greeting'
 import { togglePin } from './pins'
-import { parseRoute, hrefOf } from './route'
+import { parseRoute, hrefOf, type Route } from './route'
 import { RADEK, sessionFor } from '../test/fakeApi'
 
 describe('logging in', () => {
@@ -50,7 +50,13 @@ describe('pins', () => {
 
 describe('routes', () => {
   test('round trip', () => {
-    for (const r of [{ name: 'home' }, { name: 'all' }, { name: 'us' }, { name: 'module', key: 'groceries' }] as const) {
+    for (const r of [
+      { name: 'home' },
+      { name: 'all' },
+      { name: 'us' },
+      { name: 'module', key: 'groceries' },
+      { name: 'module', key: 'recipes', sub: ['3f2a9c1e-5b7d', 'edit'] },
+    ] satisfies Route[]) {
       expect(parseRoute(hrefOf(r))).toEqual(r)
     }
   })
@@ -68,7 +74,7 @@ test('greetings follow the time of day', () => {
 })
 
 test('the registry matches the modules the database creates', () => {
-  expect(MODULES.map((m) => m.key)).toEqual(['groceries', 'todos', 'wishlists', 'finances'])
+  expect(MODULES.map((m) => m.key)).toEqual(['groceries', 'recipes', 'todos', 'wishlists', 'finances'])
 })
 
 test('last seen reads naturally', async () => {
