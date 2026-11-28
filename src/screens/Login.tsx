@@ -58,6 +58,7 @@ export function Login() {
           <span className="field__row">
             <input
               name="password"
+              aria-label="Password"
               type={showPassword ? 'text' : 'password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}

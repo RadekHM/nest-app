@@ -1,0 +1,52 @@
+name: Smoke check the live app
+
+# Opens the live app in a phone-sized browser and pokes Supabase from the
+# outside, the way a stranger would: login screen loads, the app installs and
+# works offline, a wrong password gets the friendly message, strangers can't
+# read anything, and sign-ups stay off. It never logs in or changes data.
+#
+# Runs after every deploy, every Monday, and by hand. On a pull request that
+# changes this check, it runs against the current live app.
+on:
+  workflow_run:
+    workflows: ['Deploy to GitHub Pages']
+    types: [completed]
+  schedule:
+    - cron: '41 6 * * 1'
+  pull_request:
+    paths: ['scripts/smoke.mjs', '.github/workflows/smoke.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    # After a deploy, only check if the deploy worked.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Install a browser
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+
+      - name: Give GitHub Pages a moment to serve the new version
+        if: github.event_name == 'workflow_run'
+        run: sleep 30
+
+      - name: Check the live app
+        run: node scripts/smoke.mjs
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: smoke-screenshot
+          path: smoke-login.png
+          retention-days: 14
+          if-no-files-found: ignore

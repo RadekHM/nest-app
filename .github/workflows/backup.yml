@@ -50,7 +50,7 @@ jobs:
                 --passphrase-fd 3 --output nest-backup.sql.gz.gpg 3<<<"$BACKUP_PASSPHRASE"
           ls -l nest-backup.sql.gz.gpg
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: nest-backup-${{ github.run_id }}
           path: nest-backup.sql.gz.gpg
