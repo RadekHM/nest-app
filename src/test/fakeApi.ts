@@ -74,6 +74,7 @@ export function fakeApi(opts: Options = {}) {
   let deviceName = opts.deviceName === undefined ? "Radek's iPhone" : opts.deviceName
   const enabled = new Set(opts.enabled ?? [])
   const others: Profile[] = [RADEK, DIDEM].filter((p) => p.id !== me.id).map((p) => ({ ...p }))
+  let householdName = 'Nest'
   let devices = (opts.devices ?? DEVICES).map((d) => ({ ...d }))
 
   const setSession = (s: Session | null) => {
@@ -84,7 +85,7 @@ export function fakeApi(opts: Options = {}) {
   const data = (): NestData => ({
     me: { ...me },
     members: [{ ...me }, ...others.map((p) => ({ ...p }))].sort((a, b) => (a.id === RADEK.id ? -1 : b.id === RADEK.id ? 1 : 0)),
-    household: { id: 'hh', name: 'Nest', currency: 'NOK' },
+    household: { id: 'hh', name: householdName, currency: 'NOK' },
     modules: ['groceries', 'todos', 'wishlists', 'finances'].map((key, i) => ({
       module_key: key,
       enabled: enabled.has(key),
@@ -117,6 +118,9 @@ export function fakeApi(opts: Options = {}) {
     deviceName: vi.fn(async () => deviceName),
     nameDevice: vi.fn(async (_me: Profile, _sessionId: string, name: string) => {
       deviceName = name
+    }),
+    renameHousehold: vi.fn(async (_hh: string, name: string) => {
+      householdName = name
     }),
     setModule: vi.fn(async (_hh: string, key: string, on: boolean) => {
       if (on) enabled.add(key)

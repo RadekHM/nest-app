@@ -189,6 +189,20 @@ describe('module switches', () => {
   })
 })
 
+describe('household name', () => {
+  test('members cannot rename the nest', async () => {
+    const res = await asDidem(() => db.query(`update public.households set name = 'Sneaky'`))
+    expect(res.affectedRows).toBe(0)
+  })
+
+  test('the admin can, but only the name and currency', async () => {
+    const res = await asRadek(() => db.query(`update public.households set name = 'Treetop'`))
+    expect(res.affectedRows).toBe(1)
+    await expect(asRadek(() => db.query(`update public.households set created_at = now()`))).rejects.toThrow(/permission denied/)
+    await db.query(`update public.households set name = 'Nest'`)
+  })
+})
+
 describe('devices', () => {
   test('you can name only the session you are using', async () => {
     const hh = (await db.query<{ id: string }>(`select id from public.households`)).rows[0].id

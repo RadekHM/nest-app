@@ -150,6 +150,12 @@ export const api = {
 
   // ---- Admin only. The database and the Edge Function check the role too.
 
+  /** Admin only (RLS): renames the household. */
+  async renameHousehold(householdId: string, name: string): Promise<void> {
+    const { error } = await supabase.from('households').update({ name }).eq('id', householdId)
+    if (error) throw error
+  },
+
   async setModule(householdId: string, key: string, enabled: boolean): Promise<void> {
     const { error } = await supabase
       .from('household_modules')
