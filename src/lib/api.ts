@@ -125,6 +125,21 @@ function sendError(error: PostgrestError): SendError {
   return new SendError(error.message, !error.code)
 }
 
+/** The first open list of a kind; each household gets one of each. */
+async function listOfKind(kind: string): Promise<ListRow> {
+  const { data, error } = await supabase
+    .from('lists')
+    .select('id, name')
+    .eq('kind', kind)
+    .is('archived_at', null)
+    .order('sort_order')
+    .order('created_at')
+    .limit(1)
+    .single()
+  if (error) throw error
+  return data as ListRow
+}
+
 const ITEM_COLUMNS =
   'id, list_id, name, quantity, got, unit, note, section, added_by, done_at, done_by, created_at, updated_at, due_on, assigned_to, repeat_every, repeat_unit, take_turns'
 
@@ -211,21 +226,16 @@ export const api = {
     if (error) throw error
   },
 
-  // ---- Lists (Groceries)
+  // ---- Lists (Groceries, To-dos)
 
   /** The household's grocery list, which the database creates for us. */
-  async groceryList(): Promise<ListRow> {
-    const { data, error } = await supabase
-      .from('lists')
-      .select('id, name')
-      .eq('kind', 'groceries')
-      .is('archived_at', null)
-      .order('sort_order')
-      .order('created_at')
-      .limit(1)
-      .single()
-    if (error) throw error
-    return data as ListRow
+  groceryList(): Promise<ListRow> {
+    return listOfKind('groceries')
+  },
+
+  /** The household's To-dos list, which the database creates for us. */
+  todoList(): Promise<ListRow> {
+    return listOfKind('todos')
   },
 
   async listItems(listId: string): Promise<ListItem[]> {

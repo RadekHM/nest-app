@@ -8,6 +8,8 @@ import { Groceries } from './groceries/Groceries'
 import { GroceriesBlurb } from './groceries/GroceriesBlurb'
 import { Recipes } from './recipes/Recipes'
 import { RecipesBlurb } from './recipes/RecipesBlurb'
+import { Todos } from './todos/Todos'
+import { TodosBlurb } from './todos/TodosBlurb'
 
 export interface ModuleDef {
   key: string
@@ -81,6 +83,8 @@ export const MODULES: ModuleDef[] = [
     key: 'todos',
     name: 'To-dos',
     blurb: 'Jobs around the house',
+    Blurb: TodosBlurb,
+    Screen: Todos,
     tint: 'var(--peach)',
     ink: 'var(--peach-ink)',
     icon: svg(

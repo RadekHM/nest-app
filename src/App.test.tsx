@@ -108,8 +108,8 @@ describe('home', () => {
   })
 
   test('a module that is not built yet is still hatching', async () => {
-    render(<App api={fakeApi({ loggedIn: true, enabled: ['todos'] }).api} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'To-dos' }))
+    render(<App api={fakeApi({ loggedIn: true, enabled: ['wishlists'] }).api} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Wishes' }))
     expect(await screen.findByText(/still hatching/)).toBeInTheDocument()
   })
 })

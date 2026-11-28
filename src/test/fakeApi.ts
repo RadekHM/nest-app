@@ -199,6 +199,8 @@ export function fakeApi(opts: Options = {}) {
       devices = devices.filter((d) => d.user_id !== userId)
     }),
     groceryList: vi.fn(async () => ({ id: LIST_ID, name: 'Groceries' })),
+    // One list on the fake server is enough: a test opens one module at a time.
+    todoList: vi.fn(async () => ({ id: LIST_ID, name: 'To-dos' })),
     listItems: vi.fn(async () => {
       if (list.offline) throw new Error('offline')
       return list.items.map((i) => ({ ...i }))

@@ -407,6 +407,14 @@ export function dayLabel(day: Day, today: Day): string {
   return y === Number(today.slice(0, 4)) ? short : `${short} ${y}`
 }
 
+/** For the toast when a repeating job moves on: "See you tomorrow", "See you Saturday", "See you on Wed 9 Dec". */
+export function seeYou(day: Day, today: Day): string {
+  const label = dayLabel(day, today)
+  if (label === 'Tomorrow') return 'See you tomorrow'
+  if (/\d/.test(label)) return `See you on ${label}`
+  return `See you ${label}`
+}
+
 /** "Every day", "Every week", "Every 2 weeks", "Every month". */
 export function repeatLabel(every: number, unit: RepeatUnit): string {
   return every === 1 ? `Every ${unit}` : `Every ${every} ${unit}s`
