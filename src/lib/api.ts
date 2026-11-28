@@ -125,7 +125,8 @@ function sendError(error: PostgrestError): SendError {
   return new SendError(error.message, !error.code)
 }
 
-const ITEM_COLUMNS = 'id, list_id, name, quantity, got, unit, note, section, added_by, done_at, done_by, created_at, updated_at'
+const ITEM_COLUMNS =
+  'id, list_id, name, quantity, got, unit, note, section, added_by, done_at, done_by, created_at, updated_at, due_on, assigned_to, repeat_every, repeat_unit, take_turns'
 
 const RECIPE_COLUMNS =
   'id, title, yield_amount, yield_unit, minutes, ingredients, steps, notes, tags, photo_path, source, created_by, updated_by, created_at, updated_at, archived_at'

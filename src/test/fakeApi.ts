@@ -3,7 +3,7 @@
 import type { Session } from '@supabase/supabase-js'
 import { vi } from 'vitest'
 import type { AdminAction, Api, BookHandlers, DeviceRow, LiveHandlers, MemoryRow, NestData, Profile } from '../lib/api'
-import { applyOp, SendError, type ListItem, type ListOp } from '../lib/live-list'
+import { applyOp, NO_JOB_FIELDS, SendError, type ListItem, type ListOp } from '../lib/live-list'
 import { applyBookOp, NEW_RECIPE, type Book, type BookOp, type Recipe } from '../lib/recipe-book'
 
 export const RADEK: Profile = {
@@ -68,6 +68,7 @@ export function itemRow(name: string, extra: Partial<ListItem> = {}): ListItem {
     done_by: null,
     created_at: '2026-11-28T10:00:00Z',
     updated_at: '2026-11-28T10:00:00Z',
+    ...NO_JOB_FIELDS,
     ...extra,
   }
 }
