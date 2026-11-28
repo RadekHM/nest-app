@@ -179,3 +179,24 @@ export const savedBook = {
   outbox: () => readJson<BookOp[]>(OUTBOX_KEY, []),
   setOutbox: (ops: BookOp[]) => writeLocal(OUTBOX_KEY, ops.length ? JSON.stringify(ops) : null),
 }
+
+/**
+ * "Surprise me": a random recipe, favouring ones not made for a while. A
+ * recipe never made counts as two months ago; one made yesterday is unlikely.
+ */
+export function pickSurprise(recipes: Recipe[], cooked: Cooked[], now = Date.now(), random = Math.random): Recipe | null {
+  const pool = bookOrder(recipes)
+  if (!pool.length) return null
+  const DAY = 86_400_000
+  const weights = pool.map((r) => {
+    const { last } = cookingStats(cooked, r.id)
+    const days = last ? (now - new Date(last).getTime()) / DAY : 60
+    return Math.min(Math.max(days, 0.5), 60)
+  })
+  let roll = random() * weights.reduce((a, b) => a + b, 0)
+  for (let i = 0; i < pool.length; i++) {
+    roll -= weights[i]
+    if (roll < 0) return pool[i]
+  }
+  return pool[pool.length - 1]
+}

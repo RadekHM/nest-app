@@ -26,6 +26,9 @@ export interface RecipeBook {
   archive: (id: string) => void
   restore: (id: string) => void
   toggleHeart: (recipeId: string) => void
+  /** "Done cooking". Returns the log entry's id, for Undo. */
+  cooked: (recipeId: string) => string
+  uncooked: (id: string) => void
 }
 
 /**
@@ -165,7 +168,17 @@ export function useRecipeBook(onRefused?: () => void): RecipeBook {
     [book.hearts, me, queue],
   )
 
-  return { book, loaded, waiting: pending.length, create, update, archive, restore, toggleHeart }
+  const cooked = useCallback(
+    (recipeId: string) => {
+      const id = crypto.randomUUID()
+      queue({ kind: 'cooked', id, recipe_id: recipeId })
+      return id
+    },
+    [queue],
+  )
+  const uncooked = useCallback((id: string) => queue({ kind: 'uncooked', id }), [queue])
+
+  return { book, loaded, waiting: pending.length, create, update, archive, restore, toggleHeart, cooked, uncooked }
 }
 
 /** Links for private photos, fetched in one go and remembered while the app is open. */

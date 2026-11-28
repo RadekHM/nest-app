@@ -1,8 +1,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import App from '../../App'
 import type { Book, Recipe } from '../../lib/recipe-book'
-import { DIDEM, fakeApi, RADEK, recipeRow } from '../../test/fakeApi'
+import { DIDEM, fakeApi, itemRow, RADEK, recipeRow } from '../../test/fakeApi'
+
+import { scales } from './nav'
+
+// How far a recipe was scaled is remembered while the app is open.
+afterEach(() => scales.clear())
 
 // Photos are shrunk with a canvas, which the test browser doesn't have.
 vi.mock('../../lib/photo', () => ({ shrinkPhoto: vi.fn(async () => new Blob(['jpeg'], { type: 'image/jpeg' })) }))
@@ -259,5 +264,101 @@ describe('writing a recipe', () => {
     await waitFor(() => expect(fake.book.data.recipes.some((r) => r.title === 'Offline cake')).toBe(true))
     go('#/m/recipes')
     expect(await screen.findByRole('link', { name: /Offline cake/ })).toBeInTheDocument()
+  })
+})
+
+describe('add to Groceries', () => {
+  function openWithList() {
+    window.location.hash = `#/m/recipes/${LASAGNE.id}`
+    const fake = fakeApi({
+      loggedIn: true,
+      enabled: ['groceries', 'recipes'],
+      book: { recipes: [LASAGNE] },
+      items: [itemRow('Onion', { quantity: 1, section: 'fruit_veg' })],
+    })
+    fake.list.memory = [
+      { name_key: 'salt', name: 'Salt', section: 'dry_goods', times_added: 0, last_added_at: '2026-11-20T10:00:00Z', usually_at_home: true },
+    ]
+    render(<App api={fake.api} />)
+    return fake
+  }
+
+  test('everything starts ticked except what we usually have, and goes on the list scaled', async () => {
+    const fake = openWithList()
+    fireEvent.click(await screen.findByRole('button', { name: 'Make more' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add to Groceries' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Add to Groceries' })
+    await within(sheet).findByText('usually at home')
+    expect(within(sheet).getByRole('button', { name: 'Skip Salt' })).toHaveAttribute('aria-pressed', 'false')
+    expect(within(sheet).getByRole('button', { name: /Buy Minced beef/ })).toHaveTextContent('250 g')
+    expect(within(sheet).getByRole('button', { name: /Buy Onion/ })).toHaveTextContent('on the list')
+
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Add 2 to Groceries' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Added 2 to Groceries')
+    await waitFor(() =>
+      expect(fake.list.items.map(({ name, quantity, unit, note, section }) => ({ name, quantity, unit, note, section }))).toEqual([
+        { name: 'Onion', quantity: 2, unit: null, note: 'for Lasagne', section: 'fruit_veg' },
+        { name: 'Minced beef', quantity: 1, unit: '250 g', note: 'for Lasagne', section: 'meat_fish' },
+      ]),
+    )
+    expect(fake.list.skipped).toEqual(['Salt'])
+  })
+
+  test('tapping something off skips it, and Undo takes it all back', async () => {
+    const fake = openWithList()
+    fireEvent.click(await screen.findByRole('button', { name: 'Add to Groceries' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Add to Groceries' })
+    await within(sheet).findByText('usually at home')
+    fireEvent.click(within(sheet).getByRole('button', { name: /Buy Onion/ }))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Add 1 to Groceries' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(fake.list.items.map((i) => [i.name, i.quantity])).toEqual([['Onion', 1]]))
+  })
+})
+
+describe('cooking', () => {
+  test('one step at a time, with a timer where the step has minutes', async () => {
+    open(`#/m/recipes/${LASAGNE.id}`)
+    fireEvent.click(await screen.findByRole('button', { name: 'Start cooking' }))
+    expect(await screen.findByText('Get ready')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /minced beef/ }))
+    expect(screen.getByRole('button', { name: /minced beef/ })).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next step' }))
+    expect(screen.getByText('Step 1 of 2')).toBeInTheDocument()
+    expect(screen.getByText('Brown the mince.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /timer/ })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next step' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start a 25 min timer' }))
+    const timers = screen.getByRole('list', { name: 'Timers' })
+    expect(within(timers).getByText(/2[45]:\d\d/)).toBeInTheDocument()
+    fireEvent.click(within(timers).getByRole('button', { name: 'Stop Step 2 timer' }))
+    expect(screen.queryByRole('list', { name: 'Timers' })).toBeNull()
+  })
+
+  test('done cooking remembers it was made today, and can be undone', async () => {
+    const fake = open(`#/m/recipes/${LASAGNE.id}/cook`)
+    await screen.findByText('Get ready')
+    fireEvent.click(screen.getByRole('button', { name: 'Next step' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next step' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next step' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Done cooking' }))
+    expect(screen.getByText('Bon appétit!')).toBeInTheDocument()
+    expect(await screen.findByText(/Made once, last/, {}, { timeout: 3000 })).toBeInTheDocument()
+    await waitFor(() => expect(fake.book.data.cooked).toHaveLength(1))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(fake.book.data.cooked).toHaveLength(0))
+  })
+})
+
+describe('surprise me', () => {
+  test('cracks an egg and opens a recipe', async () => {
+    open()
+    fireEvent.click(await screen.findByRole('button', { name: 'Surprise me' }))
+    const chick = screen.getByText(/How about (Lasagne|Pancakes)\?/)
+    fireEvent.click(chick)
+    expect(await screen.findByRole('button', { name: 'Start cooking' })).toBeInTheDocument()
   })
 })

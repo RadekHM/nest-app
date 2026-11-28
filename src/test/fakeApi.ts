@@ -125,6 +125,7 @@ export function fakeApi(opts: Options = {}) {
     offline: false,
     live: null as LiveHandlers | null,
     sent: [] as ListOp[],
+    skipped: [] as string[],
   }
 
   // The recipe book "on the server".
@@ -204,6 +205,19 @@ export function fakeApi(opts: Options = {}) {
     groceryMemory: vi.fn(async () => list.memory.map((m) => ({ ...m }))),
     forgetGrocery: vi.fn(async (key: string) => {
       list.memory = list.memory.filter((m) => m.name_key !== key)
+    }),
+    rememberSkipped: vi.fn(async (items: { name: string; section: MemoryRow['section'] }[]) => {
+      for (const item of items) {
+        const key = item.name.trim().toLowerCase()
+        const row = list.memory.find((m) => m.name_key === key)
+        if (row) row.usually_at_home = row.usually_at_home || false
+        else list.memory.push({ name_key: key, name: item.name, section: item.section, times_added: 0, last_added_at: '2026-11-28T10:00:00Z' })
+      }
+      list.skipped.push(...items.map((i) => i.name))
+    }),
+    setUsuallyAtHome: vi.fn(async (key: string, atHome: boolean) => {
+      const row = list.memory.find((m) => m.name_key === key)
+      if (row) row.usually_at_home = atHome
     }),
     sendListOp: vi.fn(async (op: ListOp) => {
       if (list.offline) throw new SendError('Failed to fetch', true)
