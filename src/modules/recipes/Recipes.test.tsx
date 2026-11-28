@@ -30,7 +30,7 @@ const PANCAKES = recipeRow('Pancakes', {
   yield_unit: 'pieces',
   ingredients: [
     { name: 'egg', amount: 3 },
-    { name: 'melk', amount: 5, unit: 'dl' },
+    { name: 'milk', amount: 5, unit: 'dl' },
   ],
   tags: ['Breakfast'],
   created_at: '2026-11-28T11:00:00Z',
@@ -68,7 +68,7 @@ describe('the recipe book', () => {
   test('search looks in names and ingredients', async () => {
     open()
     await screen.findByRole('list', { name: 'Recipes' })
-    fireEvent.change(screen.getByLabelText('Search recipes'), { target: { value: 'melk' } })
+    fireEvent.change(screen.getByLabelText('Search recipes'), { target: { value: 'milk' } })
     expect(within(screen.getByRole('list', { name: 'Recipes' })).getAllByRole('link')).toHaveLength(1)
     expect(screen.getByRole('link', { name: /Pancakes/ })).toBeInTheDocument()
 
@@ -167,7 +167,7 @@ describe('writing a recipe', () => {
     fireEvent.click(await screen.findByRole('button', { name: '+ New' }))
     await screen.findByRole('heading', { name: 'New recipe' })
     type('Name', 'Mercimek soup')
-    type('Ingredients', 'For the soup:\n200 g red lentils\n1 onion, chopped\n1 ss tomatpuré\nSalt')
+    type('Ingredients', 'For the soup:\n200 g red lentils\n1 onion, chopped\n1 tbsp tomato paste\nSalt')
     type('Method', '1. Fry the onion.\n2. Add the rest and simmer for 25 min.')
     type('Tags', 'dinner, quick')
 
@@ -177,7 +177,7 @@ describe('writing a recipe', () => {
       { heading: 'For the soup' },
       { name: 'red lentils', amount: 200, unit: 'g' },
       { name: 'onion', amount: 1, note: 'chopped' },
-      { name: 'tomatpuré', amount: 1, unit: 'ss' },
+      { name: 'tomato paste', amount: 1, unit: 'tbsp' },
       { name: 'Salt' },
     ])
     expect(created.steps).toEqual(['Fry the onion.', 'Add the rest and simmer for 25 min.'])
@@ -213,12 +213,12 @@ describe('writing a recipe', () => {
     fireEvent.click(await screen.findByRole('button', { name: '+ New' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Paste a whole recipe' }))
     fireEvent.change(screen.getByLabelText('Paste it here'), {
-      target: { value: 'Pannekaker\nIngredienser:\n3 egg\n5 dl melk\nFremgangsmåte:\nVisp alt sammen.\nStek i smør.' },
+      target: { value: 'Pancakes\nIngredients:\n3 eggs\n5 dl milk\nMethod:\nWhisk it all together.\nFry in butter.' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Fill in the boxes' }))
-    expect(field('Name')).toHaveValue('Pannekaker')
-    expect(field('Ingredients')).toHaveValue('3 egg\n5 dl melk')
-    expect(field('Method')).toHaveValue('Visp alt sammen.\nStek i smør.')
+    expect(field('Name')).toHaveValue('Pancakes')
+    expect(field('Ingredients')).toHaveValue('3 eggs\n5 dl milk')
+    expect(field('Method')).toHaveValue('Whisk it all together.\nFry in butter.')
   })
 
   test('a photo is shrunk, uploaded to our folder and saved on the recipe', async () => {

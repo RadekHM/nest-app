@@ -83,7 +83,7 @@ add(
     'tomato,cucumber,lettuce,salad,spinach,kale,rocket,cabbage,broccoli,cauliflower,carrot,potato,onion,shallot,garlic,ginger,pepper,chili,chilli,courgette,zucchini,aubergine,eggplant,' +
     'mushroom,leek,celery,corn,pea,bean sprout,herb,parsley,coriander,cilantro,basil,mint,dill,rosemary,thyme,beetroot,radish,sweet potato,squash,pumpkin,asparagus,fruit,veg,vegetable',
 )
-add('bread', 'bread,loaf,roll,bun,bagel,baguette,croissant,pastry,wrap,tortilla,pita,flatbread,crispbread,knekkebrød,cake,muffin,cinnamon bun,lompe')
+add('bread', 'bread,loaf,roll,bun,bagel,baguette,croissant,pastry,wrap,tortilla,pita,flatbread,crispbread,cake,muffin,cinnamon bun')
 add(
   'meat_fish',
   'chicken,beef,pork,lamb,mince,steak,sausage,bacon,ham,salami,turkey,meatball,burger,chop,fillet,ribs,kebab,' +
@@ -91,7 +91,7 @@ add(
 )
 add(
   'dairy',
-  'milk,cream,butter,cheese,yoghurt,yogurt,egg,margarine,skyr,kefir,quark,cottage cheese,cream cheese,sour cream,creme fraiche,crème fraîche,mozzarella,feta,halloumi,parmesan,cheddar,brunost,ricotta,mascarpone',
+  'milk,cream,butter,cheese,yoghurt,yogurt,egg,margarine,skyr,kefir,quark,cottage cheese,cream cheese,sour cream,creme fraiche,crème fraîche,mozzarella,feta,halloumi,parmesan,cheddar,ricotta,mascarpone',
 )
 add(
   'dry_goods',
@@ -99,39 +99,17 @@ add(
     'spice,cinnamon,paprika,cumin,curry,honey,jam,peanut butter,nutella,chocolate,biscuit,cookie,cracker,crisp,chips,nut,almond,raisin,popcorn,coffee,tea,cocoa,baking powder,yeast,taco,salsa,pesto,olive',
 )
 add('frozen', 'frozen,ice,ice cream,pizza,fries,chips frozen,ice cube,lolly')
-add('drinks', 'water,juice,soda,cola,lemonade,beer,wine,cider,squash drink,smoothie,sparkling water,brus,energy drink')
+add('drinks', 'water,juice,soda,cola,lemonade,beer,wine,cider,squash drink,smoothie,sparkling water,energy drink')
 add(
   'household',
   'toilet paper,paper,kitchen roll,tissue,napkin,soap,shampoo,conditioner,toothpaste,toothbrush,deodorant,detergent,washing up liquid,dishwasher tablet,sponge,bin bag,bag,foil,cling film,' +
     'battery,bulb,candle,cleaner,bleach,nappy,diaper,wipes,razor,cotton,plaster,lotion,sunscreen,laundry,softener',
 )
 
-// The same in Norwegian, for recipes written that way ("2 dl melk").
-add(
-  'fruit_veg',
-  'eple,banan,appelsin,sitron,pære,drue,bær,jordbær,blåbær,bringebær,ananas,avokado,plomme,fersken,klementin,' +
-    'tomat,agurk,spinat,grønnkål,kål,brokkoli,blomkål,gulrot,gulrøtter,potet,løk,rødløk,vårløk,sjalottløk,hvitløk,ingefær,' +
-    'sopp,champignon,purre,selleri,erter,persille,koriander,basilikum,mynte,rosmarin,timian,rødbete,reddik,søtpotet,gresskar,asparges,frukt,grønnsaker',
-)
-add('bread', 'brød,rundstykke,bolle,baguett,lefse,kake,tortillalefse')
-add(
-  'meat_fish',
-  'kylling,kyllingfilet,storfe,svin,svinekjøtt,lammekjøtt,kjøttdeig,karbonadedeig,biff,pølse,skinke,kalkun,kjøttboller,kotelett,filet,ribbe,' +
-    'fisk,laks,torsk,tunfisk,reker,makrell,ørret,sei,hyse,sild,krabbe,hummer,blåskjell,fiskekaker,kjøtt',
-)
-add(
-  'dairy',
-  'melk,helmelk,lettmelk,skummet melk,fløte,kremfløte,matfløte,smør,ost,eggeplomme,eggehvite,rømme,lettrømme,kesam,kvarg,kremost,gulost,revet ost',
-)
 add(
   'dry_goods',
-  'spagetti,nudler,ris,mel,hvetemel,sammalt hvete,maisenna,sukker,melis,brunt sukker,olje,olivenolje,rapsolje,eddik,havregryn,linser,kikerter,bønner,' +
-    'hermetikk,buljong,saus,sennep,krydder,kanel,kardemomme,spisskummen,karri,honning,syltetøy,sjokolade,kakao,kaffe,te,bakepulver,natron,gjær,tørrgjær,' +
-    'vaniljesukker,vaniljestang,vanilje,nøtter,mandler,rosiner,soyasaus,soy sauce,tomatpuré,tomato paste,hakkede tomater,chopped tomatoes,kokosmelk,coconut milk,' +
-    'black pepper,white pepper,sort pepper,kvernet pepper,peppercorn,salt and pepper,salt og pepper,cornflour,cornstarch,breadcrumbs,panko,sesame,sesam',
+  'soy sauce,tomato paste,chopped tomatoes,coconut milk,black pepper,white pepper,peppercorn,salt and pepper,cornflour,cornstarch,breadcrumbs,panko,sesame',
 )
-add('frozen', 'frossen,frosne,iskrem,frosne erter')
-add('drinks', 'vann,brus,øl,vin,saft,eplemost')
 
 function lookup(phrase: string): Section | undefined {
   if (WORDS[phrase]) return WORDS[phrase]
@@ -139,17 +117,13 @@ function lookup(phrase: string): Section | undefined {
   if (phrase.endsWith('ies') && WORDS[`${phrase.slice(0, -3)}y`]) return WORDS[`${phrase.slice(0, -3)}y`]
   if (phrase.endsWith('oes') && WORDS[phrase.slice(0, -2)]) return WORDS[phrase.slice(0, -2)]
   if (phrase.endsWith('s') && WORDS[phrase.slice(0, -1)]) return WORDS[phrase.slice(0, -1)]
-  // Norwegian plurals: tomater, poteter, epler, løkene.
-  for (const ending of ['ene', 'er', 'r', 'e']) {
-    if (phrase.endsWith(ending) && WORDS[phrase.slice(0, -ending.length)]) return WORDS[phrase.slice(0, -ending.length)]
-  }
   return undefined
 }
 
 /**
- * Norwegian (and some English) foods are often one joined-up word:
- * "kremfløte" ends in "fløte", "buttermilk" in "milk". Finds the longest
- * known food of 4+ letters that the word ends with.
+ * Some foods are one joined-up word: "buttermilk" ends in "milk",
+ * "cornbread" in "bread". Finds the longest known food of 4+ letters
+ * that the word ends with.
  */
 function lookupEnding(word: string): Section | undefined {
   for (let i = 1; i <= word.length - 4; i++) {
