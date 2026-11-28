@@ -24,7 +24,7 @@ export function ModuleCard({ module, pinned, big = false, onOpen, onTogglePin }:
       <span className="module-card__icon">{module.icon}</span>
       <span className="module-card__text">
         <span className="module-card__name">{module.name}</span>
-        <span className="module-card__blurb">{module.blurb}</span>
+        <span className="module-card__blurb">{module.Blurb ? <module.Blurb /> : module.blurb}</span>
       </span>
       {pinned && (
         <span className="module-card__pin pop-in" aria-hidden="true">

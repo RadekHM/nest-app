@@ -1,0 +1,379 @@
+.groceries {
+  gap: 18px;
+}
+
+.groceries__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.groceries__presence {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 4px 12px 4px 4px;
+  border-radius: 20px;
+  background: var(--surface);
+  font-size: 0.85rem;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: var(--shadow);
+}
+
+/* The add box stays at the top while you scroll, clear of the keyboard. */
+.groceries__add {
+  position: sticky;
+  top: max(10px, env(safe-area-inset-top));
+  z-index: 5;
+  display: flex;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.groceries__add input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  font-size: 1.05rem;
+  font-weight: 700;
+  outline: none;
+}
+
+.groceries__add input::placeholder {
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.groceries__add-button {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 18px;
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.groceries__add-button:disabled {
+  background: var(--surface-soft);
+  color: var(--ink-soft);
+}
+
+.groceries__suggest {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: calc(100% + 6px);
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.groceries__suggest button {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 12px;
+  border-radius: 14px;
+  text-align: left;
+  font-weight: 800;
+}
+
+.groceries__suggest button:active {
+  background: var(--surface-soft);
+}
+
+.groceries__usuals {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.groceries__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.grocery-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 20px;
+  background: var(--mint);
+  color: var(--mint-ink);
+  font-weight: 800;
+  font-size: 0.95rem;
+}
+
+.grocery-chip--on {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.groceries__offline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 16px;
+  background: var(--sky);
+  color: var(--sky-ink);
+  font-size: 0.9rem;
+  font-weight: 800;
+  /* Only shows if a change is still waiting after a moment, so it never flickers. */
+  animation: rise 0.4s 1.5s var(--ease-out) both;
+}
+
+.groceries__section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.groceries__section h2,
+.groceries__usuals h2 {
+  margin: 0;
+  padding-left: 6px;
+}
+
+.groceries__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.grocery-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 60px;
+  padding: 4px 12px 4px 4px;
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+/* A new row drops in with a little bounce, whoever added it. */
+.drop-in {
+  animation: drop-in 0.45s var(--spring) both;
+}
+@keyframes drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.grocery-row__tick {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.grocery-row__circle {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 3px solid var(--accent-soft);
+  border-radius: 50%;
+  color: var(--bg);
+  transition:
+    background 0.2s,
+    border-color 0.2s,
+    transform 0.3s var(--spring);
+}
+
+.grocery-row__tick:active .grocery-row__circle {
+  transform: scale(0.85);
+}
+
+.grocery-row--done .grocery-row__circle {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.grocery-row__body {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  text-align: left;
+}
+
+.grocery-row__name {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.grocery-row__amount {
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: var(--surface-soft);
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.grocery-row__progress {
+  color: var(--accent);
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.grocery-row__note {
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.grocery-row__who {
+  flex-shrink: 0;
+}
+
+.groceries__basket .grocery-row {
+  background: transparent;
+  border: 2px dashed var(--surface-soft);
+}
+
+.groceries__basket .grocery-row__name {
+  color: var(--ink-soft);
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+
+.groceries__done {
+  align-self: stretch;
+}
+
+.groceries__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 26px 20px;
+  border-radius: var(--radius-l);
+  background: var(--mint);
+  color: var(--mint-ink);
+  text-align: center;
+}
+
+.groceries__empty strong {
+  font-size: 1.2rem;
+  font-weight: 900;
+}
+
+/* The edit sheet slides up from the bottom. */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(35, 48, 42, 0.35);
+}
+
+.sheet {
+  width: min(100%, 560px);
+  max-height: 90dvh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px 20px calc(22px + env(safe-area-inset-bottom));
+  border-radius: 30px 30px 0 0;
+  background: var(--bg);
+}
+
+.sheet__sections {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sheet__sections legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.sheet__actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sheet__actions .button:last-child {
+  flex: 1;
+}
+
+.sheet__remove {
+  color: var(--danger);
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.stepper__button {
+  width: 52px;
+  height: 52px;
+  border-radius: 18px;
+  background: var(--surface-soft);
+  font-size: 1.6rem;
+  font-weight: 900;
+}
+
+.stepper__button:disabled {
+  opacity: 0.4;
+}
+
+.stepper__value {
+  min-width: 48px;
+  text-align: center;
+  font-size: 1.4rem;
+  font-weight: 900;
+}
+
+.stepper__value small {
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}

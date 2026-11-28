@@ -104,6 +104,12 @@ describe('home', () => {
   test('a tap opens the module', async () => {
     render(<App api={fakeApi({ loggedIn: true, enabled: ['groceries'] }).api} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Groceries' }))
+    expect(await screen.findByText('Nothing to get right now')).toBeInTheDocument()
+  })
+
+  test('a module that is not built yet is still hatching', async () => {
+    render(<App api={fakeApi({ loggedIn: true, enabled: ['todos'] }).api} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'To-dos' }))
     expect(await screen.findByText(/still hatching/)).toBeInTheDocument()
   })
 })

@@ -3,12 +3,16 @@
 // switch for each key. To add a module: add an entry here and a row for its
 // key in a migration.
 import type { ReactNode } from 'react'
+import { Groceries } from './groceries/Groceries'
+import { GroceriesBlurb } from './groceries/GroceriesBlurb'
 
 export interface ModuleDef {
   key: string
   name: string
   /** One short line under the name on Home. */
   blurb: string
+  /** Optional live version of the blurb, e.g. "3 things to get". */
+  Blurb?: () => ReactNode
   /** Card colours: background, and the ink used for the icon and blurb. */
   tint: string
   ink: string
@@ -38,6 +42,8 @@ export const MODULES: ModuleDef[] = [
     key: 'groceries',
     name: 'Groceries',
     blurb: 'What we need from the shop',
+    Blurb: GroceriesBlurb,
+    Screen: Groceries,
     tint: 'var(--mint)',
     ink: 'var(--mint-ink)',
     icon: svg(
