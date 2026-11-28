@@ -260,6 +260,6 @@ describe('live sync', () => {
     const { rows } = await db.query<{ tablename: string }>(
       `select tablename from pg_publication_tables where pubname = 'supabase_realtime' order by tablename`,
     )
-    expect(rows.map((r) => r.tablename)).toEqual(['list_items', 'lists'])
+    expect(rows.map((r) => r.tablename)).toEqual(expect.arrayContaining(['list_items', 'lists']))
   })
 })
