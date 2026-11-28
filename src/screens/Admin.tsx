@@ -7,6 +7,7 @@ import type { Route } from '../lib/route'
 import { lastSeen } from '../lib/time'
 import { useToast } from '../lib/toast-context'
 import { MODULES } from '../modules/registry'
+import { SaveText } from './Us'
 import './Admin.css'
 
 /** Running the household: modules, people and devices. Admin only. */
@@ -35,10 +36,28 @@ export function Admin({ go }: { go: (to: Route) => void }) {
           <p className="screen__lead">Only you see this page.</p>
         </div>
       </div>
+      <HouseholdName />
       <Modules />
       <People />
       <Devices />
     </main>
+  )
+}
+
+function HouseholdName() {
+  const { data, api, refresh } = useReady()
+  const toast = useToast()
+  return (
+    <SaveText
+      label="Your nest's name"
+      initial={data.household.name}
+      max={40}
+      onSave={async (name) => {
+        await api.renameHousehold(data.household.id, name)
+        await refresh().catch(() => undefined)
+        toast('Nest name saved')
+      }}
+    />
   )
 }
 

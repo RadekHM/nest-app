@@ -27,6 +27,18 @@ describe('run the nest', () => {
     expect(screen.queryByRole('button', { name: /Run the nest/ })).not.toBeInTheDocument()
   })
 
+  test('renaming the nest shows the new name in Us', async () => {
+    const { api } = fakeApi({ loggedIn: true })
+    await openAdmin(api)
+    type("Your nest's name", 'Treetop')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Nest name saved')).toBeInTheDocument()
+    expect(api.renameHousehold).toHaveBeenCalledWith('hh', 'Treetop')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Us' }))
+    expect(await screen.findByRole('heading', { name: 'Treetop' })).toBeInTheDocument()
+  })
+
   test('switching a module on shows it on Home for everyone', async () => {
     const { api } = fakeApi({ loggedIn: true })
     await openAdmin(api)

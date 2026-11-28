@@ -112,7 +112,7 @@ export function Us({ go }: { go: (to: Route) => void }) {
   )
 }
 
-function SaveText({
+export function SaveText({
   label,
   initial,
   max,

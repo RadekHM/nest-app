@@ -81,3 +81,8 @@ key and the database password are never committed.
   `BACKUP_PASSPHRASE`, kept 90 days as a workflow artifact. Needs the
   `SUPABASE_DB_URL` (Session pooler connection string) and `BACKUP_PASSPHRASE`
   repository secrets.
+- **Smoke check the live app**: after every deploy and every Monday, opens the
+  live app in a phone-sized browser (login screen, install, offline, wrong
+  password message, no browser errors) and checks from outside that strangers
+  can't read anything and sign-ups are off. It never logs in. Run it by hand
+  any time with `node scripts/smoke.mjs` (needs Playwright).
