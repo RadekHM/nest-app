@@ -1,6 +1,6 @@
 // Shared by the database tests: a small stand-in for the parts of Supabase
-// the migrations rely on (roles, the `auth` schema, the Realtime publication),
-// and a way to run queries as a given user.
+// the migrations rely on (roles, the `auth` and `storage` schemas, the
+// Realtime publication), and a way to run queries as a given user.
 import type { PGlite } from '@electric-sql/pglite'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -36,13 +36,49 @@ export const SUPABASE_STANDIN = `
   create function auth.jwt() returns jsonb language sql stable as $$
     select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb
   $$;
+
+  -- Storage keeps files as rows in storage.objects, named by their path.
+  create schema storage;
+  grant usage on schema storage to anon, authenticated, service_role;
+  create table storage.buckets (
+    id text primary key,
+    name text not null,
+    public boolean default false,
+    file_size_limit bigint,
+    allowed_mime_types text[]
+  );
+  create table storage.objects (
+    id uuid primary key default gen_random_uuid(),
+    bucket_id text references storage.buckets (id),
+    name text,
+    owner uuid default auth.uid()
+  );
+  alter table storage.objects enable row level security;
+  grant all on storage.objects to authenticated;
+  grant select on storage.buckets to authenticated;
+  -- The folders of a path: 'a/b/photo.jpg' gives {a,b}.
+  create function storage.foldername(name text) returns text[] language sql immutable as $$
+    select (string_to_array(name, '/'))[1:cardinality(string_to_array(name, '/')) - 1]
+  $$;
 `
 
-/** Sets up the stand-in and runs every migration in order. */
-export async function migrate(db: PGlite) {
+/**
+ * Sets up the stand-in and runs the migrations in order: all of them, or only
+ * those before `until` (a file name), to test upgrading a database that
+ * already has data in it.
+ */
+export async function migrate(db: PGlite, until?: string) {
   await db.exec(SUPABASE_STANDIN)
   for (const file of readdirSync(MIGRATIONS).sort()) {
+    if (until && file >= until) break
     await db.exec(readFileSync(join(MIGRATIONS, file), 'utf8'))
+  }
+}
+
+/** Runs the migrations from `from` (a file name) onwards. */
+export async function migrateFrom(db: PGlite, from: string) {
+  for (const file of readdirSync(MIGRATIONS).sort()) {
+    if (file >= from) await db.exec(readFileSync(join(MIGRATIONS, file), 'utf8'))
   }
 }
 
