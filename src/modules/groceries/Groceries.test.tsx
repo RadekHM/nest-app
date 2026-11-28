@@ -1,0 +1,147 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import App from '../../App'
+import type { MemoryRow } from '../../lib/api'
+import { fakeApi, itemRow } from '../../test/fakeApi'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+function open(items = [itemRow('Milk', { quantity: 2, section: 'dairy' }), itemRow('Bananas', { section: 'fruit_veg' })], memory: MemoryRow[] = []) {
+  window.location.hash = '#/m/groceries'
+  const fake = fakeApi({ loggedIn: true, enabled: ['groceries'], items })
+  fake.list.memory = memory
+  render(<App api={fake.api} />)
+  return fake
+}
+
+const addBox = () => screen.getByLabelText('Add to the list')
+const type = (value: string) => fireEvent.change(addBox(), { target: { value } })
+const submit = () => fireEvent.submit(addBox().closest('form') as HTMLFormElement)
+
+describe('the grocery list', () => {
+  test('groups what we need by shop section, in shop order', async () => {
+    open()
+    await screen.findByText('2 things to get')
+    const sections = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))
+    expect(sections).toEqual(['Fruit & veg', 'Dairy & eggs'])
+    expect(within(screen.getByRole('region', { name: 'Dairy & eggs' })).getByText('× 2')).toBeInTheDocument()
+  })
+
+  test('typing "2 eggs" adds two eggs under dairy', async () => {
+    const { list } = open()
+    await screen.findByText('2 things to get')
+    type('2 eggs')
+    submit()
+    const dairy = screen.getByRole('region', { name: 'Dairy & eggs' })
+    expect(within(dairy).getByRole('button', { name: 'Edit Eggs' })).toHaveTextContent('× 2')
+    expect(addBox()).toHaveValue('')
+    await waitFor(() => expect(list.items.find((i) => i.name === 'Eggs')).toMatchObject({ quantity: 2, section: 'dairy' }))
+  })
+
+  test('adding something already on the list asks for more of it instead', async () => {
+    const { list } = open()
+    await screen.findByText('2 things to get')
+    type('milk')
+    submit()
+    expect(await screen.findByRole('status')).toHaveTextContent('Milk: 3 now')
+    await waitFor(() => expect(list.items.find((i) => i.name === 'Milk')?.quantity).toBe(3))
+    expect(list.items.filter((i) => i.name === 'Milk')).toHaveLength(1)
+  })
+
+  test('each tick finds one, and a fully found item goes to the basket', async () => {
+    open()
+    await screen.findByText('2 things to get')
+    fireEvent.click(screen.getByRole('button', { name: 'Tick Milk' }))
+    expect(await screen.findByText('1 of 2 found')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tick Milk' }))
+    const basket = await screen.findByRole('region', { name: 'In the basket' })
+    expect(within(basket).getByRole('button', { name: 'Edit Milk' })).toBeInTheDocument()
+    expect(screen.getByText('1 thing to get')).toBeInTheDocument()
+  })
+
+  test('a mis-tap in the basket puts one back', async () => {
+    open([itemRow('Bread', { got: 1, section: 'bread' }), itemRow('Salt')])
+    const basket = await screen.findByRole('region', { name: 'In the basket' })
+    fireEvent.click(within(basket).getByRole('button', { name: 'Put back Bread' }))
+    expect(await screen.findByRole('region', { name: 'Bread & bakery' })).toBeInTheDocument()
+  })
+
+  test('ticking the last thing hatches the chick', async () => {
+    open([itemRow('Bread', { section: 'bread' })])
+    fireEvent.click(await screen.findByRole('button', { name: 'Tick Bread' }))
+    expect(await screen.findByText('All done!')).toBeInTheDocument()
+  })
+
+  test('done shopping keeps the rest for next time, and can be undone', async () => {
+    const { list } = open([itemRow('Milk', { quantity: 3, got: 2, section: 'dairy' }), itemRow('Bread', { got: 1, section: 'bread' })])
+    fireEvent.click(await screen.findByRole('button', { name: 'Done shopping' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('1 left for next time')
+    expect(screen.queryByText('Bread')).not.toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Dairy & eggs' })).getByRole('button', { name: 'Edit Milk' })).not.toHaveTextContent('× ')
+    await waitFor(() => expect(list.sent).toContainEqual({ kind: 'finish', list_id: 'list-1' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(await screen.findByRole('region', { name: 'In the basket' })).toBeInTheDocument()
+    await waitFor(() => expect(list.items.find((i) => i.name === 'Bread')).toMatchObject({ got: 1 }))
+    expect(list.items.find((i) => i.name === 'Milk')).toMatchObject({ quantity: 3, got: 2 })
+  })
+
+  test('an item can be renamed, noted and moved; removing it can be undone', async () => {
+    const { list } = open()
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Bananas' }))
+    const sheet = screen.getByRole('dialog', { name: 'Edit Bananas' })
+    fireEvent.change(within(sheet).getByLabelText('Note'), { target: { value: 'ripe ones' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'One more' }))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Other' }))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Done' }))
+    await waitFor(() => expect(list.items.find((i) => i.name === 'Bananas')).toMatchObject({ note: 'ripe ones', quantity: 2, section: 'other' }))
+    expect(screen.getByText('ripe ones')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Bananas' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }))
+    expect(screen.queryByRole('button', { name: 'Edit Bananas' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(await screen.findByRole('button', { name: 'Edit Bananas' })).toBeInTheDocument()
+  })
+
+  test('suggests things we have bought before, and usuals in one tap', async () => {
+    const memory: MemoryRow[] = [
+      { name_key: 'oat milk', name: 'Oat milk', section: 'dairy', times_added: 5, last_added_at: '2026-11-20T10:00:00Z' },
+      { name_key: 'halloumi', name: 'Halloumi', section: 'dairy', times_added: 3, last_added_at: '2026-11-20T10:00:00Z' },
+      { name_key: 'bananas', name: 'Bananas', section: 'fruit_veg', times_added: 9, last_added_at: '2026-11-20T10:00:00Z' },
+    ]
+    const { list } = open(undefined, memory)
+    const usuals = await screen.findByRole('region', { name: 'Usuals' })
+    // Bananas are already on the list, so they aren't offered again.
+    expect(within(usuals).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Oat milk', 'Halloumi'])
+
+    type('hal')
+    fireEvent.click(within(screen.getByRole('list', { name: 'Suggestions' })).getByRole('button', { name: 'Halloumi' }))
+    await waitFor(() => expect(list.items.find((i) => i.name === 'Halloumi')?.section).toBe('dairy'))
+  })
+
+  test('says when the other person is shopping', async () => {
+    const { list } = open()
+    await screen.findByText('2 things to get')
+    act(() => list.live?.onPresence([{ user_id: 'u-didem', ticked_at: '2026-11-28T18:00:00Z' }]))
+    expect(screen.getByText('Didem is shopping')).toBeInTheDocument()
+  })
+
+  test('an empty list is a quiet nest', async () => {
+    open([])
+    expect(await screen.findByText('Nothing to buy')).toBeInTheDocument()
+    expect(screen.getByText('Nothing to get right now')).toBeInTheDocument()
+  })
+})
+
+describe('the Home card', () => {
+  test('shows how many things to get', async () => {
+    const fake = fakeApi({ loggedIn: true, enabled: ['groceries'], items: [itemRow('Milk'), itemRow('Eggs'), itemRow('Bread', { got: 1 })] })
+    render(<App api={fake.api} />)
+    const card = await screen.findByRole('button', { name: 'Groceries' })
+    await waitFor(() => expect(card).toHaveTextContent('2 things to get'))
+  })
+})

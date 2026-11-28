@@ -166,20 +166,18 @@ export function useLiveList(listId: string, onRefused?: (ops: ListOp[]) => void)
   const remove = useCallback((id: string) => queue({ kind: 'remove', id }), [queue])
   const finish = useCallback(() => queue({ kind: 'finish', list_id: listId }), [queue, listId])
 
+  // An "add" is skipped if the item is still there (here and on the server),
+  // and the "change" then sets it back. So this works whether Undo is putting
+  // back a removed item or reverting one that changed.
   const restore = useCallback(
     (before: ListItem[]) => {
-      const now = new Set(items.map((i) => i.id))
       for (const item of before) {
-        const { id, name, quantity, got, unit, note, section } = item
-        if (now.has(id)) queue({ kind: 'change', id, patch: { name, quantity, got, unit, note, section } })
-        else
-          queue({
-            kind: 'add',
-            item: { id, list_id: item.list_id, name, quantity, got, unit, note, section, added_by: item.added_by, created_at: item.created_at },
-          })
+        const { id, list_id, name, quantity, got, unit, note, section, added_by, created_at } = item
+        queue({ kind: 'add', item: { id, list_id, name, quantity, got, unit, note, section, added_by, created_at } })
+        queue({ kind: 'change', id, patch: { name, quantity, got, unit, note, section } })
       }
     },
-    [items, queue],
+    [queue],
   )
 
   return { items, loaded, live, waiting: pending.length, others, add, change, remove, finish, restore }
