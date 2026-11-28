@@ -2,10 +2,11 @@ import { useState, type FormEvent } from 'react'
 import { BirdAvatar } from '../components/birds'
 import { BIRDS, BIRD_NAMES, type Bird } from '../lib/birds'
 import { useReady } from '../lib/nest-context'
+import type { Route } from '../lib/route'
 import { useToast } from '../lib/toast-context'
 import './Us.css'
 
-export function Us() {
+export function Us({ go }: { go: (to: Route) => void }) {
   const { data, deviceName, updateMe, nameDevice, changePassword, signOut } = useReady()
   const toast = useToast()
   const { me, members, household } = data
@@ -37,6 +38,21 @@ export function Us() {
           </p>
         </div>
       </div>
+
+      {me.role === 'admin' && (
+        <button type="button" className="us-admin squish" onClick={() => go({ name: 'admin' })}>
+          <span className="us-admin__icon" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z" />
+              <path d="m9 12 2 2 4-4" />
+            </svg>
+          </span>
+          <span className="admin-row__text">
+            <strong>Run the nest</strong>
+            <span>People, devices and what's switched on</span>
+          </span>
+        </button>
+      )}
 
       <section className="panel">
         <h2 className="panel__label">Pick your bird</h2>
@@ -74,7 +90,7 @@ export function Us() {
       <section className="panel">
         <h2 className="panel__label">{household.name}</h2>
         <ul className="us-members">
-          {members.map((m) => (
+          {members.filter((m) => !m.disabled).map((m) => (
             <li key={m.id}>
               <BirdAvatar bird={m.avatar} size={40} decorative />
               <span>

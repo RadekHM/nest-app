@@ -90,9 +90,37 @@ export function NestProvider({ api = realApi, children }: { api?: Api; children:
     [api, state, patchReady],
   )
 
+  const refresh = useCallback(async () => {
+    if (!userId) return
+    const data = await api.load(userId)
+    patchReady((s) => ({ ...s, data }))
+  }, [api, userId, patchReady])
+
+  const setModule = useCallback(
+    async (key: string, enabled: boolean) => {
+      if (state.status !== 'ready') return
+      const flip = (on: boolean) =>
+        patchReady((s) => ({
+          ...s,
+          data: {
+            ...s.data,
+            modules: s.data.modules.map((m) => (m.module_key === key ? { ...m, enabled: on } : m)),
+          },
+        }))
+      flip(enabled)
+      try {
+        await api.setModule(state.data.household.id, key, enabled)
+      } catch (err) {
+        flip(!enabled)
+        throw err
+      }
+    },
+    [api, state, patchReady],
+  )
+
   const value: NestContextValue = useMemo(
-    () => ({ state, signIn, signOut, updateMe, nameDevice, changePassword, retry }),
-    [state, signIn, signOut, updateMe, nameDevice, changePassword, retry],
+    () => ({ state, signIn, signOut, updateMe, nameDevice, changePassword, retry, refresh, setModule, api }),
+    [state, signIn, signOut, updateMe, nameDevice, changePassword, retry, refresh, setModule, api],
   )
   return <NestContext.Provider value={value}>{children}</NestContext.Provider>
 }

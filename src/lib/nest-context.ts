@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { NestData, Profile } from './api'
+import type { Api, NestData, Profile } from './api'
 
 export type NestState =
   | { status: 'loading' }
@@ -17,6 +17,11 @@ export interface NestContextValue {
   nameDevice: (name: string) => Promise<void>
   changePassword: (password: string) => Promise<string | null>
   retry: () => void
+  /** Fetches the household again without showing the loading screen. */
+  refresh: () => Promise<void>
+  /** Admin: switch a module on or off for the whole household. */
+  setModule: (key: string, enabled: boolean) => Promise<void>
+  api: Api
 }
 
 export const NestContext = createContext<NestContextValue | null>(null)

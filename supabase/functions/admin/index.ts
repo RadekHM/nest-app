@@ -1,5 +1,6 @@
-// Admin actions that need Supabase's secret key: creating accounts, setting
-// passwords and disabling accounts. Only a signed-in admin may call it.
+// Admin actions that need Supabase's secret key: creating accounts, renaming
+// people, setting passwords and disabling accounts. Only a signed-in admin may
+// call it.
 //
 // The secret key is provided by Supabase inside the function's environment
 // and never reaches the browser.
@@ -10,6 +11,7 @@ const FOREVER = '876000h' // about 100 years
 
 type Body =
   | { action: 'create_user'; username: string; display_name: string; password: string }
+  | { action: 'rename_user'; user_id: string; display_name: string }
   | { action: 'set_password'; user_id: string; password: string }
   | { action: 'set_disabled'; user_id: string; disabled: boolean }
 
@@ -73,6 +75,15 @@ Deno.serve(async (req) => {
       return reply(200, { user_id: data.user.id })
     }
 
+    case 'rename_user': {
+      const displayName = String(body.display_name ?? '').trim()
+      if (!displayName || displayName.length > 40) return reply(400, { error: 'Give a display name' })
+      if (!(await inMyHousehold(body.user_id))) return reply(404, { error: 'No such user' })
+      const { error } = await admin.from('profiles').update({ display_name: displayName }).eq('id', body.user_id)
+      if (error) return reply(400, { error: error.message })
+      return reply(200, { ok: true })
+    }
+
     case 'set_password': {
       if (String(body.password ?? '').length < 8) return reply(400, { error: 'Passwords need at least 8 characters' })
       if (!(await inMyHousehold(body.user_id))) return reply(404, { error: 'No such user' })
@@ -88,6 +99,8 @@ Deno.serve(async (req) => {
         ban_duration: body.disabled ? FOREVER : 'none',
       })
       if (error) return reply(400, { error: error.message })
+      const { error: flagErr } = await admin.from('profiles').update({ disabled: body.disabled }).eq('id', body.user_id)
+      if (flagErr) return reply(500, { error: flagErr.message })
       if (body.disabled) {
         const { error: endErr } = await asCaller.rpc('end_user_sessions', { target: body.user_id })
         if (endErr) return reply(500, { error: endErr.message })

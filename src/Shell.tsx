@@ -3,6 +3,7 @@ import { enabledModules } from './lib/modules'
 import { useReady } from './lib/nest-context'
 import { useRoute } from './lib/route'
 import { useToast } from './lib/toast-context'
+import { Admin } from './screens/Admin'
 import { All } from './screens/All'
 import { Home } from './screens/Home'
 import { ModuleScreen } from './screens/ModuleScreen'
@@ -20,7 +21,8 @@ export function Shell() {
     <>
       {route.name === 'home' && <Home go={go} />}
       {route.name === 'all' && <All go={go} />}
-      {route.name === 'us' && <Us />}
+      {route.name === 'us' && <Us go={go} />}
+      {route.name === 'admin' && <Admin go={go} />}
       {route.name === 'module' && <ModuleScreen key={route.key} moduleKey={route.key} go={go} />}
       <BottomBar
         route={route}

@@ -139,6 +139,17 @@ describe('profiles', () => {
     )
   })
 
+  test('you cannot switch your own account back on', async () => {
+    await expect(asDidem(() => db.query(`update public.profiles set disabled = false where id = $1`, [DIDEM]))).rejects.toThrow(
+      /permission denied/,
+    )
+  })
+
+  test('accounts start switched on', async () => {
+    const { rows } = await asDidem(() => db.query<{ disabled: boolean }>(`select disabled from public.profiles`))
+    expect(rows.every((r) => r.disabled === false)).toBe(true)
+  })
+
   test('only two pinned modules fit in the bottom bar', async () => {
     await expect(
       asDidem(() =>

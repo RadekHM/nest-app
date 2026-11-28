@@ -56,8 +56,12 @@ a small stand-in for Supabase's `auth` schema and checks the row-level
 security rules for each kind of user. They run with `npm test`.
 
 Edge Functions live in `supabase/functions/`. `admin` handles the actions that
-need the secret key (creating accounts, setting passwords, disabling
-accounts) and only answers signed-in admins.
+need the secret key (creating accounts, renaming people, setting passwords,
+disabling accounts) and only answers signed-in admins. It is deployed with the
+Supabase connector after a change merges (it is not deployed by a workflow).
+
+The admin panel is in the app under Us → Run the nest: module switches,
+people and logged-in devices.
 
 ## Secrets
 

@@ -2,7 +2,7 @@
 // Supabase. It records calls and lets a test log someone in or out.
 import type { Session } from '@supabase/supabase-js'
 import { vi } from 'vitest'
-import type { Api, NestData, Profile } from '../lib/api'
+import type { AdminAction, Api, DeviceRow, NestData, Profile } from '../lib/api'
 
 export const RADEK: Profile = {
   id: 'u-radek',
@@ -12,6 +12,7 @@ export const RADEK: Profile = {
   avatar: 'sparrow',
   role: 'admin',
   pinned_modules: [],
+  disabled: false,
 }
 
 export const DIDEM: Profile = {
@@ -22,6 +23,7 @@ export const DIDEM: Profile = {
   avatar: 'robin',
   role: 'member',
   pinned_modules: [],
+  disabled: false,
 }
 
 /** A fake access token whose payload carries the session id. */
@@ -41,7 +43,29 @@ interface Options {
   deviceName?: string | null
   password?: string
   loadFails?: boolean
+  devices?: DeviceRow[]
 }
+
+export const DEVICES: DeviceRow[] = [
+  {
+    session_id: 'session-1',
+    user_id: 'u-radek',
+    name: "Radek's iPhone",
+    user_agent: 'iPhone',
+    created_at: '2026-11-27T20:00:00Z',
+    last_seen_at: '2026-11-28T08:00:00Z',
+    is_current: true,
+  },
+  {
+    session_id: 'session-2',
+    user_id: 'u-didem',
+    name: "Didem's phone",
+    user_agent: 'Android',
+    created_at: '2026-11-27T21:00:00Z',
+    last_seen_at: '2026-11-28T07:00:00Z',
+    is_current: false,
+  },
+]
 
 export function fakeApi(opts: Options = {}) {
   const me = { ...(opts.me ?? RADEK) }
@@ -49,6 +73,8 @@ export function fakeApi(opts: Options = {}) {
   let listener: ((s: Session | null) => void) | null = null
   let deviceName = opts.deviceName === undefined ? "Radek's iPhone" : opts.deviceName
   const enabled = new Set(opts.enabled ?? [])
+  const others: Profile[] = [RADEK, DIDEM].filter((p) => p.id !== me.id).map((p) => ({ ...p }))
+  let devices = (opts.devices ?? DEVICES).map((d) => ({ ...d }))
 
   const setSession = (s: Session | null) => {
     session = s
@@ -57,7 +83,7 @@ export function fakeApi(opts: Options = {}) {
 
   const data = (): NestData => ({
     me: { ...me },
-    members: [RADEK, DIDEM].map((p) => (p.id === me.id ? { ...me } : { ...p })),
+    members: [{ ...me }, ...others.map((p) => ({ ...p }))].sort((a, b) => (a.id === RADEK.id ? -1 : b.id === RADEK.id ? 1 : 0)),
     household: { id: 'hh', name: 'Nest', currency: 'NOK' },
     modules: ['groceries', 'todos', 'wishlists', 'finances'].map((key, i) => ({
       module_key: key,
@@ -91,6 +117,38 @@ export function fakeApi(opts: Options = {}) {
     deviceName: vi.fn(async () => deviceName),
     nameDevice: vi.fn(async (_me: Profile, _sessionId: string, name: string) => {
       deviceName = name
+    }),
+    setModule: vi.fn(async (_hh: string, key: string, on: boolean) => {
+      if (on) enabled.add(key)
+      else enabled.delete(key)
+    }),
+    listDevices: vi.fn(async () => devices.map((d) => ({ ...d }))),
+    endSession: vi.fn(async (id: string) => {
+      devices = devices.filter((d) => d.session_id !== id)
+    }),
+    endUserSessions: vi.fn(async (userId: string) => {
+      devices = devices.filter((d) => d.user_id !== userId)
+    }),
+    admin: vi.fn(async (body: AdminAction): Promise<string | null> => {
+      switch (body.action) {
+        case 'create_user':
+          if ([me, ...others].some((p) => p.username === body.username)) return 'A user with this email address has already been registered'
+          others.push({ ...DIDEM, id: `u-${body.username}`, username: body.username, display_name: body.display_name, avatar: 'sparrow' })
+          return null
+        case 'rename_user': {
+          const p = others.find((o) => o.id === body.user_id)
+          if (p) p.display_name = body.display_name
+          return null
+        }
+        case 'set_password':
+          return null
+        case 'set_disabled': {
+          const p = others.find((o) => o.id === body.user_id)
+          if (p) p.disabled = body.disabled
+          if (body.disabled) devices = devices.filter((d) => d.user_id !== body.user_id)
+          return null
+        }
+      }
     }),
   } satisfies Api
 

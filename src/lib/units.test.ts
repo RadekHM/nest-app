@@ -70,3 +70,13 @@ test('greetings follow the time of day', () => {
 test('the registry matches the modules the database creates', () => {
   expect(MODULES.map((m) => m.key)).toEqual(['groceries', 'todos', 'wishlists', 'finances'])
 })
+
+test('last seen reads naturally', async () => {
+  const { lastSeen } = await import('./time')
+  const now = new Date('2026-11-28T18:00:00')
+  expect(lastSeen('2026-11-28T17:58:00', now)).toBe('just now')
+  expect(lastSeen('2026-11-28T09:00:00', now)).toBe('today')
+  expect(lastSeen('2026-11-27T23:00:00', now)).toBe('yesterday')
+  expect(lastSeen('2026-11-24T12:00:00', now)).toBe('4 days ago')
+  expect(lastSeen(null, now)).toBe('not yet')
+})
