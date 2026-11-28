@@ -1,7 +1,9 @@
 // Everything the app asks Supabase for goes through here, so screens never
 // talk to the database directly and tests can swap this file for a fake.
-import type { Session } from '@supabase/supabase-js'
+import type { PostgrestError, Session } from '@supabase/supabase-js'
 import type { Bird } from './birds'
+import type { Section } from './groceries'
+import { SendError, type ListItem, type ListOp } from './live-list'
 import { supabase } from './supabase'
 
 export const EMAIL_DOMAIN = 'nest.home'
@@ -47,6 +49,40 @@ export type AdminAction =
   | { action: 'set_password'; user_id: string; password: string }
   | { action: 'set_disabled'; user_id: string; disabled: boolean }
 
+export interface ListRow {
+  id: string
+  name: string
+}
+
+/** Something we've added before, for suggestions and "usuals". */
+export interface MemoryRow {
+  name_key: string
+  name: string
+  section: Section
+  times_added: number
+  last_added_at: string
+}
+
+/** Someone else with the same list open, and when they last ticked something. */
+export interface PresenceEntry {
+  user_id: string
+  ticked_at: string | null
+}
+
+export interface LiveHandlers {
+  onRow: (row: ListItem) => void
+  onRemove: (id: string) => void
+  onPresence: (entries: PresenceEntry[]) => void
+  /** True once live updates are flowing, false when the connection drops. */
+  onStatus: (live: boolean) => void
+}
+
+export interface LiveHandle {
+  stop: () => void
+  /** Tells the other phones what we're up to (e.g. "just ticked something"). */
+  announce: (tickedAt: string | null) => void
+}
+
 export interface NestData {
   me: Profile
   members: Profile[]
@@ -70,6 +106,13 @@ export function sessionIdOf(session: Session): string | null {
     return null
   }
 }
+
+/** A failed fetch has no error code; the server's own refusals do. */
+function sendError(error: PostgrestError): SendError {
+  return new SendError(error.message, !error.code)
+}
+
+const ITEM_COLUMNS = 'id, list_id, name, quantity, got, unit, note, section, added_by, done_at, done_by, created_at, updated_at'
 
 const PROFILE_COLUMNS = 'id, household_id, username, display_name, avatar, role, pinned_modules, disabled'
 
@@ -146,6 +189,107 @@ export const api = {
         })
       : await supabase.from('devices').update({ name }).eq('session_id', sessionId)
     if (error) throw error
+  },
+
+  // ---- Lists (Groceries)
+
+  /** The household's grocery list, which the database creates for us. */
+  async groceryList(): Promise<ListRow> {
+    const { data, error } = await supabase
+      .from('lists')
+      .select('id, name')
+      .eq('kind', 'groceries')
+      .is('archived_at', null)
+      .order('sort_order')
+      .order('created_at')
+      .limit(1)
+      .single()
+    if (error) throw error
+    return data as ListRow
+  },
+
+  async listItems(listId: string): Promise<ListItem[]> {
+    const { data, error } = await supabase.from('list_items').select(ITEM_COLUMNS).eq('list_id', listId).order('created_at')
+    if (error) throw error
+    return data as ListItem[]
+  },
+
+  async groceryMemory(): Promise<MemoryRow[]> {
+    const { data, error } = await supabase
+      .from('grocery_memory')
+      .select('name_key, name, section, times_added, last_added_at')
+      .order('times_added', { ascending: false })
+      .limit(500)
+    if (error) throw error
+    return data as MemoryRow[]
+  },
+
+  /** Stops suggesting something. */
+  async forgetGrocery(nameKey: string): Promise<void> {
+    const { error } = await supabase.from('grocery_memory').delete().eq('name_key', nameKey)
+    if (error) throw error
+  },
+
+  /** Sends one change from the outbox. Throws a SendError that says whether to try again. */
+  async sendListOp(op: ListOp): Promise<void> {
+    let error: PostgrestError | null
+    switch (op.kind) {
+      case 'add':
+        ;({ error } = await supabase.from('list_items').insert(op.item))
+        // Already there: an earlier send got through but its answer didn't.
+        if (error?.code === '23505') error = null
+        break
+      case 'change':
+        ;({ error } = await supabase.from('list_items').update(op.patch).eq('id', op.id))
+        break
+      case 'remove':
+        ;({ error } = await supabase.from('list_items').delete().eq('id', op.id))
+        break
+      case 'finish':
+        ;({ error } = await supabase.rpc('finish_shopping', { target: op.list_id }))
+        break
+    }
+    if (error) throw sendError(error)
+  },
+
+  /**
+   * Live updates for one list, plus who else has it open. Realtime checks
+   * the same security rules as a normal read before sending a row.
+   */
+  subscribeList(listId: string, userId: string, handlers: LiveHandlers): LiveHandle {
+    let tickedAt: string | null = null
+    const channel = supabase.channel(`list:${listId}`, { config: { presence: { key: userId } } })
+    const filter = `list_id=eq.${listId}`
+    const onRow = (payload: { new: unknown }) => handlers.onRow(payload.new as ListItem)
+
+    channel
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'list_items', filter }, onRow)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'list_items', filter }, onRow)
+      // Deletes can't be filtered and only carry the id; unknown ids are ignored.
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'list_items' }, (payload) => {
+        const id = (payload.old as { id?: string }).id
+        if (id) handlers.onRemove(id)
+      })
+      .on('presence', { event: 'sync' }, () => {
+        const state = channel.presenceState<PresenceEntry>()
+        handlers.onPresence(Object.values(state).flatMap((metas) => metas.map(({ user_id, ticked_at }) => ({ user_id, ticked_at }))))
+      })
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          handlers.onStatus(true)
+          void channel.track({ user_id: userId, ticked_at: tickedAt })
+        } else {
+          handlers.onStatus(false)
+        }
+      })
+
+    return {
+      stop: () => void supabase.removeChannel(channel),
+      announce: (at) => {
+        tickedAt = at
+        void channel.track({ user_id: userId, ticked_at: at })
+      },
+    }
   },
 
   // ---- Admin only. The database and the Edge Function check the role too.

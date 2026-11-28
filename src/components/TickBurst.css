@@ -1,0 +1,38 @@
+.tick-burst {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Each dot ends up hidden, so with reduced motion nothing shows at all. */
+.tick-burst i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0;
+  transform: rotate(var(--a)) translateY(calc(-1 * var(--d)));
+  animation: tick-burst 0.55s var(--ease-out) both;
+}
+
+.tick-burst i:nth-child(even) {
+  background: #e9b44c;
+}
+
+@keyframes tick-burst {
+  0% {
+    opacity: 1;
+    transform: rotate(var(--a)) translateY(-4px) scale(0.4);
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--a)) translateY(calc(-1 * var(--d))) scale(1);
+  }
+}
