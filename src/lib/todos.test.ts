@@ -10,6 +10,7 @@ import {
   nextTurn,
   readJob,
   repeatLabel,
+  seeYou,
   tickChange,
   todayBlurb,
   todayCounts,
@@ -339,6 +340,12 @@ describe('words on screen', () => {
     expect(dayLabel('2026-12-09', WED)).toBe('Wed 9 Dec')
     expect(dayLabel('2026-11-27', WED)).toBe('Fri 27 Nov')
     expect(dayLabel('2027-01-01', WED)).toBe('Fri 1 Jan 2027')
+  })
+
+  test('where a repeating job went', () => {
+    expect(seeYou('2026-12-03', WED)).toBe('See you tomorrow')
+    expect(seeYou('2026-12-05', WED)).toBe('See you Saturday')
+    expect(seeYou('2026-12-16', WED)).toBe('See you on Wed 16 Dec')
   })
 
   test('repeats', () => {

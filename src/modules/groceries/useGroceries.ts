@@ -1,35 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { MemoryRow } from '../../lib/api'
 import { useReady } from '../../lib/nest-context'
-import { readLocal, writeLocal } from '../../lib/storage'
+import { useListId } from '../../lib/useListId'
 
-const LIST_KEY = 'nest.groceries.list'
-
-/**
- * The household's grocery list id. Remembered on the phone, so the list
- * opens straight away (and without signal) after the first time.
- */
-export function useGroceryListId(): { id: string | null; failed: boolean } {
-  const { api } = useReady()
-  const [id, setId] = useState(() => readLocal(LIST_KEY))
-  const [failed, setFailed] = useState(false)
-
-  useEffect(() => {
-    let alive = true
-    api.groceryList().then(
-      (list) => {
-        writeLocal(LIST_KEY, list.id)
-        if (alive) setId(list.id)
-      },
-      () => alive && setFailed(true),
-    )
-    return () => {
-      alive = false
-    }
-  }, [api])
-
-  return { id, failed: failed && !id }
-}
+/** The household's grocery list id. */
+export const useGroceryListId = () => useListId('groceries')
 
 /** Everything we've added before, most often first. Refreshed after each add. */
 export function useGroceryMemory(): { memory: MemoryRow[]; refresh: () => void } {
