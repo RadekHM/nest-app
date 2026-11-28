@@ -26,7 +26,7 @@ export const isHeading = (line: IngredientLine): line is Heading => 'heading' in
 export type YieldUnit = 'servings' | 'pieces' | 'g' | 'kg' | 'ml' | 'dl' | 'l'
 
 // ---------------------------------------------------------------------------
-// Units, in Norwegian and English
+// Units
 // ---------------------------------------------------------------------------
 
 /**
@@ -47,24 +47,23 @@ const UNITS: Record<string, UnitInfo> = {}
 const unit = (kind: UnitKind, base: number, names: string) => {
   for (const n of names.split(',')) UNITS[n] = { kind, base }
 }
-unit('mass', 1, 'g,gr,gram,grams,gramm')
-unit('mass', 100, 'hg')
+unit('mass', 1, 'g,gr,gram,grams')
 unit('mass', 1000, 'kg,kilo,kilos')
 unit('volume', 1, 'ml')
 unit('volume', 10, 'cl')
 unit('volume', 100, 'dl')
 unit('volume', 1000, 'l,litre,litres,liter,liters')
-unit('pantry', 5, 'ts,tsk,tsp,teaspoon,teaspoons,teskje,teskjeer')
-unit('pantry', 15, 'ss,tbsp,tablespoon,tablespoons,spiseskje,spiseskjeer')
-unit('pantry', 1, 'krm,pinch,pinches,klype,klyper,dash')
-unit('pantry', 1, 'clove,cloves,fedd')
-unit('pantry', 1, 'handful,handfuls,neve,never,sprig,sprigs,kvast,kvister')
-unit('count', 1, 'stk,pcs,pc,piece,pieces')
-unit('count', 1, 'can,cans,tin,tins,boks,bokser')
-unit('count', 1, 'pack,packs,packet,packets,pakke,pakker,pk')
-unit('count', 1, 'bunch,bunches,bunt,bunter')
-unit('count', 1, 'jar,jars,glass')
-unit('count', 1, 'bottle,bottles,flaske,flasker')
+unit('pantry', 5, 'tsp,tsps,teaspoon,teaspoons')
+unit('pantry', 15, 'tbsp,tbsps,tbs,tablespoon,tablespoons')
+unit('pantry', 1, 'pinch,pinches,dash')
+unit('pantry', 1, 'clove,cloves')
+unit('pantry', 1, 'handful,handfuls,sprig,sprigs')
+unit('count', 1, 'pcs,pc,piece,pieces')
+unit('count', 1, 'can,cans,tin,tins')
+unit('count', 1, 'pack,packs,packet,packets')
+unit('count', 1, 'bunch,bunches')
+unit('count', 1, 'jar,jars')
+unit('count', 1, 'bottle,bottles')
 
 const unitInfo = (u: string | undefined): UnitInfo | undefined => (u ? UNITS[u.toLowerCase().replace(/\.$/, '')] : undefined)
 
@@ -101,7 +100,7 @@ const TO_TASTE = /\s*(?:,\s*)?\b(to taste|etter smak|as needed|optional)\.?$/i
 
 /**
  * Reads one line the way it's written on paper:
- * "500 g flour, sifted", "2 onions, finely chopped", "1½ ss smør",
+ * "500 g flour, sifted", "2 onions, finely chopped", "1½ tbsp butter",
  * "salt to taste", "For the dough:" (a group heading). Empty lines give null.
  */
 export function parseIngredientLine(raw: string): IngredientLine | null {
@@ -157,7 +156,7 @@ export function parseIngredientLine(raw: string): IngredientLine | null {
   }
 
   if (!text) {
-    // "2 ss" with no name: keep what was typed as the name rather than lose it.
+    // "2 tbsp" with no name: keep what was typed as the name rather than lose it.
     return { name: raw.trim().slice(0, 120) }
   }
   result.name = text.slice(0, 120)
@@ -205,7 +204,7 @@ function roundMeasured(n: number, u: string | undefined): number {
   return Math.round(n * 10) / 10
 }
 
-/** "500 g", "1½ ss", "2", or null when there's no amount. */
+/** "500 g", "1½ tbsp", "2", or null when there's no amount. */
 export function formatAmount(ing: Ingredient, factor = 1): string | null {
   if (ing.amount === undefined) return null
   const n = roundMeasured(ing.amount * factor, ing.unit)
@@ -253,9 +252,9 @@ export interface PastedRecipe {
   steps: string[]
 }
 
-const INGREDIENTS_HEADER = /^(ingredients|ingredienser|you need|du trenger)\s*:?$/i
-const STEPS_HEADER = /^(method|steps|instructions|directions|preparation|fremgangsmåte|framgangsmåte|slik gjør du|gjør slik)\s*:?$/i
-const STEP_NUMBER = /^\d{1,2}\s*[.)]\s*|^(?:step|steg|trinn)\s*\d{1,2}\s*[:.)]?\s*/i
+const INGREDIENTS_HEADER = /^(ingredients|you need)\s*:?$/i
+const STEPS_HEADER = /^(method|steps|instructions|directions|preparation)\s*:?$/i
+const STEP_NUMBER = /^\d{1,2}\s*[.)]\s*|^(?:step)\s*\d{1,2}\s*[:.)]?\s*/i
 
 const startsWithAmount = (line: string) => AMOUNT.test(line.replace(/^[-•*·]\s*/, ''))
 
@@ -315,8 +314,8 @@ export function parseSteps(text: string): string[] {
 /** Minutes mentioned in a step, for its timer button: "bake 25 min" → 25. */
 export function minutesIn(step: string): number | null {
   // For a range ("20-25 min") the timer runs to the top of it.
-  const m = step.match(/(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?\s*(?:min|mins|minutes|minutter|minutt)\b/i)
-  const h = step.match(/(\d{1,2}(?:[.,]5)?)\s*(?:hours?|hrs?|timer|time)\b/i)
+  const m = step.match(/(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?\s*(?:min|mins|minutes?)\b/i)
+  const h = step.match(/(\d{1,2}(?:[.,]5)?)\s*(?:hours?|hrs?)\b/i)
   const total = (h ? Number(h[1].replace(',', '.')) * 60 : 0) + (m ? Number(m[2] ?? m[1]) : 0)
   return total > 0 ? Math.round(total) : null
 }

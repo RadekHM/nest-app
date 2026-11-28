@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ChefBird, HeartNest } from '../../components/ChefBird'
 import { useReady } from '../../lib/nest-context'
 import { cookingStats, type Recipe } from '../../lib/recipe-book'
 import { describeYield, formatAmount, isHeading, scaleFactor } from '../../lib/recipes'
 import { lastSeen } from '../../lib/time'
-import { recipesRoute, type Go } from './nav'
+import { AddToGroceries } from './AddToGroceries'
+import { recipesRoute, scales, type Go } from './nav'
 import { RecipePhoto } from './RecipePhoto'
+import { timeLeft, useTimers } from './timers'
 import { usePhotoLinks, type RecipeBook } from './useRecipeBook'
 
 /** "Serves" recipes step one serving at a time; the rest double, halve and so on. */
@@ -15,12 +17,19 @@ export function RecipeView({ recipe, book, go }: { recipe: Recipe; book: RecipeB
   const { data } = useReady()
   const links = usePhotoLinks([recipe.photo_path])
   const byServing = recipe.yield_unit === 'servings'
-  const [servings, setServings] = useState(recipe.yield_amount)
-  const [multiple, setMultiple] = useState(1)
+  // Comes back at the size it was last scaled to while the app is open.
+  const lastFactor = scales.get(recipe.id) ?? 1
+  const [servings, setServings] = useState(recipe.yield_amount * lastFactor)
+  const [multiple, setMultiple] = useState(lastFactor)
+  const [adding, setAdding] = useState(false)
+  const timers = useTimers()
 
   const wanted = byServing ? servings : recipe.yield_amount * multiple
   const factor = scaleFactor(recipe.yield_amount, wanted)
-  const at = MULTIPLES.indexOf(multiple)
+  useEffect(() => {
+    scales.set(recipe.id, factor)
+  }, [recipe.id, factor])
+  const at = Math.max(0, MULTIPLES.indexOf(multiple))
   const fewer = () => (byServing ? setServings((s) => Math.max(1, Math.ceil(s) - 1)) : setMultiple(MULTIPLES[Math.max(0, at - 1)]))
   const more = () => (byServing ? setServings((s) => Math.min(99, Math.floor(s) + 1)) : setMultiple(MULTIPLES[Math.min(MULTIPLES.length - 1, at + 1)]))
   const canFewer = byServing ? servings > 1 : at > 0
@@ -65,6 +74,25 @@ export function RecipeView({ recipe, book, go }: { recipe: Recipe; book: RecipeB
           </ul>
         )}
       </header>
+
+      {timers.length > 0 && (
+        <button type="button" className="recipe__timers squish" onClick={() => go(recipesRoute(recipe.id, 'cook'))}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+            <circle cx="12" cy="13" r="8" />
+            <path d="M12 9v4l2 2M9 2h6" />
+          </svg>
+          {timers.map((t) => `${t.label} ${timeLeft(t)}`).join(' · ')}
+        </button>
+      )}
+
+      <div className="recipe__go">
+        <button type="button" className="button squish" onClick={() => go(recipesRoute(recipe.id, 'cook'))}>
+          Start cooking
+        </button>
+        <button type="button" className="button button--soft squish" onClick={() => setAdding(true)} disabled={!recipe.ingredients.length}>
+          Add to Groceries
+        </button>
+      </div>
 
       <div className="recipe__actions">
         <button
@@ -136,6 +164,7 @@ export function RecipeView({ recipe, book, go }: { recipe: Recipe; book: RecipeB
           {recipe.source && <p className="recipe__quiet">From {recipe.source}</p>}
         </section>
       )}
+      {adding && <AddToGroceries recipe={recipe} factor={factor} onClose={() => setAdding(false)} />}
     </main>
   )
 }

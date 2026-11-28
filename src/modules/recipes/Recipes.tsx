@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react'
 import { HeartNest } from '../../components/ChefBird'
-import { allTags, bookOrder, type Recipe } from '../../lib/recipe-book'
+import { HatchingChick } from '../../components/HatchingChick'
+import { allTags, bookOrder, pickSurprise, type Recipe } from '../../lib/recipe-book'
 import { describeYield, matchesSearch } from '../../lib/recipes'
 import { useToast } from '../../lib/toast-context'
+import { CookMode } from './CookMode'
 import { recipesRoute, type Go } from './nav'
 import { RecipeEdit } from './RecipeEdit'
 import { RecipePhoto } from './RecipePhoto'
@@ -21,6 +23,7 @@ export function Recipes({ sub, go }: { sub: string[]; go: Go }) {
 
   const recipe = book.book.recipes.find((r) => r.id === id)
   if (recipe && page === 'edit') return <RecipeEdit key={id} id={id} book={book} go={go} />
+  if (recipe && page === 'cook') return <CookMode recipe={recipe} book={book} go={go} />
   if (recipe) return <RecipeView recipe={recipe} book={book} go={go} />
   return (
     <main className="screen rise">
@@ -49,6 +52,7 @@ function RecipeList({ book, go }: { book: RecipeBook; go: Go }) {
   )
 
   const newRecipe = () => go(recipesRoute(crypto.randomUUID(), 'new'))
+  const [surprise, setSurprise] = useState<Recipe | null>(null)
 
   return (
     <main className="screen recipes">
@@ -69,6 +73,26 @@ function RecipeList({ book, go }: { book: RecipeBook; go: Go }) {
           + New
         </button>
       </header>
+
+      {recipes.length > 1 && (
+        <button type="button" className="recipes__surprise squish" onClick={() => setSurprise(pickSurprise(recipes, book.book.cooked))}>
+          <svg width="18" height="22" viewBox="0 0 18 22" aria-hidden="true">
+            <ellipse cx="9" cy="12" rx="8" ry="9.5" fill="#fbefd9" stroke="#c9a46a" strokeWidth="2" />
+            <path d="M4 11l2.5 2 2.5-2.5 2.5 2.5 2.5-2" fill="none" stroke="#c9a46a" strokeWidth="1.6" strokeLinejoin="round" />
+          </svg>
+          Surprise me
+        </button>
+      )}
+      {surprise && (
+        <HatchingChick
+          message={`How about ${surprise.title}?`}
+          onDone={() => {
+            const picked = surprise
+            setSurprise(null)
+            go(recipesRoute(picked.id))
+          }}
+        />
+      )}
 
       {recipes.length > 0 && (
         <>

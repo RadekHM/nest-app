@@ -25,15 +25,15 @@ import {
 describe('reading an ingredient line', () => {
   test.each([
     ['500 g flour', { name: 'flour', amount: 500, unit: 'g' }],
-    ['500g mel', { name: 'mel', amount: 500, unit: 'g' }],
+    ['500g sugar', { name: 'sugar', amount: 500, unit: 'g' }],
     ['2 onions, finely chopped', { name: 'onions', amount: 2, note: 'finely chopped' }],
-    ['1,5 dl melk', { name: 'melk', amount: 1.5, unit: 'dl' }],
+    ['1,5 dl cream', { name: 'cream', amount: 1.5, unit: 'dl' }],
     ['1.5 dl milk', { name: 'milk', amount: 1.5, unit: 'dl' }],
-    ['½ ts salt', { name: 'salt', amount: 0.5, unit: 'ts' }],
-    ['1½ ss smør', { name: 'smør', amount: 1.5, unit: 'ss' }],
+    ['½ tsp salt', { name: 'salt', amount: 0.5, unit: 'tsp' }],
+    ['1½ tbsp olive oil', { name: 'olive oil', amount: 1.5, unit: 'tbsp' }],
     ['1 1/2 tbsp butter', { name: 'butter', amount: 1.5, unit: 'tbsp' }],
     ['1/4 tsp. nutmeg', { name: 'nutmeg', amount: 0.25, unit: 'tsp' }],
-    ['3 fedd hvitløk', { name: 'hvitløk', amount: 3, unit: 'fedd' }],
+    ['3 cloves garlic', { name: 'garlic', amount: 3, unit: 'cloves' }],
     ['2 cans of chopped tomatoes', { name: 'chopped tomatoes', amount: 2, unit: 'cans' }],
     ['2-3 cloves garlic', { name: 'garlic', amount: 3, unit: 'cloves', note: '2–3' }],
     ['1 kg potatoes (floury)', { name: 'potatoes', amount: 1, unit: 'kg', note: 'floury' }],
@@ -53,7 +53,7 @@ describe('reading an ingredient line', () => {
 
   test('empty lines are skipped, and an amount with no name keeps what was typed', () => {
     expect(parseIngredientLine('   ')).toBeNull()
-    expect(parseIngredientLine('2 ss')).toEqual({ name: '2 ss' })
+    expect(parseIngredientLine('2 tbsp')).toEqual({ name: '2 tbsp' })
   })
 
   test('a whole box of lines, in order', () => {
@@ -81,7 +81,7 @@ describe('showing amounts', () => {
 
   test('scaling a recipe for one up to four', () => {
     expect(formatAmount({ name: 'flour', amount: 125, unit: 'g' }, 4)).toBe('500 g')
-    expect(formatAmount({ name: 'salt', amount: 0.5, unit: 'ts' }, 3)).toBe('1½ ts')
+    expect(formatAmount({ name: 'salt', amount: 0.5, unit: 'tsp' }, 3)).toBe('1½ tsp')
     expect(formatAmount({ name: 'egg', amount: 1 }, 3)).toBe('3')
     expect(formatAmount({ name: 'salt' }, 3)).toBeNull()
   })
@@ -116,21 +116,21 @@ describe('showing amounts', () => {
 
 describe('steps', () => {
   test('one step per line, with numbers dropped', () => {
-    expect(parseSteps('1. Heat the oven.\n\n2) Mix it.\nStep 3: Bake.\nSteg 4 Server.')).toEqual([
+    expect(parseSteps('1. Heat the oven.\n\n2) Mix it.\nStep 3: Bake.\nStep 4 Serve.')).toEqual([
       'Heat the oven.',
       'Mix it.',
       'Bake.',
-      'Server.',
+      'Serve.',
     ])
   })
 
   test.each([
     ['Bake for 25 min.', 25],
     ['Simmer 20-25 minutes', 25],
-    ['Stek i 40 minutter', 40],
+    ['Roast for 40 minutes', 40],
     ['Leave to rise for 1 hour', 60],
     ['Braise 1.5 hours', 90],
-    ['La det heve i 1 time og 30 min', 90],
+    ['Leave to rise for 1 hour and 30 min', 90],
     ['Season and serve.', null],
   ])('a timer for "%s"', (step, minutes) => {
     expect(minutesIn(step)).toBe(minutes)
@@ -139,27 +139,27 @@ describe('steps', () => {
 
 describe('pasting a whole recipe', () => {
   test('with headers', () => {
-    const pasted = `Pannekaker
+    const pasted = `Pancakes
 
-Ingredienser:
-3 egg
-5 dl melk
-2,5 dl hvetemel
-½ ts salt
+Ingredients:
+3 eggs
+5 dl milk
+2,5 dl flour
+½ tsp salt
 
-Fremgangsmåte:
-1. Visp egg og melk.
-2. Rør inn mel og salt.
-3. Stek i smør.`
+Method:
+1. Whisk the eggs and milk.
+2. Stir in the flour and salt.
+3. Fry in butter.`
     expect(splitPastedRecipe(pasted)).toEqual({
-      title: 'Pannekaker',
+      title: 'Pancakes',
       ingredients: [
-        { name: 'egg', amount: 3 },
-        { name: 'melk', amount: 5, unit: 'dl' },
-        { name: 'hvetemel', amount: 2.5, unit: 'dl' },
-        { name: 'salt', amount: 0.5, unit: 'ts' },
+        { name: 'eggs', amount: 3 },
+        { name: 'milk', amount: 5, unit: 'dl' },
+        { name: 'flour', amount: 2.5, unit: 'dl' },
+        { name: 'salt', amount: 0.5, unit: 'tsp' },
       ],
-      steps: ['Visp egg og melk.', 'Rør inn mel og salt.', 'Stek i smør.'],
+      steps: ['Whisk the eggs and milk.', 'Stir in the flour and salt.', 'Fry in butter.'],
     })
   })
 
@@ -195,8 +195,8 @@ describe('into the shopping list', () => {
         { name: 'chopped tomatoes', amount: 1, unit: 'can' },
         { name: 'minced beef', amount: 125, unit: 'g' },
         { name: 'milk', amount: 1.5, unit: 'dl' },
-        { name: 'salt', amount: 0.5, unit: 'ts' },
-        { name: 'garlic', amount: 2, unit: 'fedd' },
+        { name: 'salt', amount: 0.5, unit: 'tsp' },
+        { name: 'garlic', amount: 2, unit: 'cloves' },
       ],
       4,
       memory,
@@ -212,11 +212,11 @@ describe('into the shopping list', () => {
   })
 
   test('sections come from memory first, then the word list; salt starts as "at home"', () => {
-    const lines = shoppingLines([{ name: 'spinach', amount: 100, unit: 'g' }, { name: 'salt' }, { name: 'melk' }], 1, memory)
+    const lines = shoppingLines([{ name: 'spinach', amount: 100, unit: 'g' }, { name: 'salt' }, { name: 'milk' }], 1, memory)
     expect(lines.map((l) => [l.name, l.section, l.atHome])).toEqual([
       ['Spinach', 'frozen', false],
       ['Salt', 'dry_goods', true],
-      ['Melk', 'dairy', false],
+      ['Milk', 'dairy', false],
     ])
   })
 
@@ -227,9 +227,9 @@ describe('into the shopping list', () => {
         { name: 'butter', amount: 150, unit: 'g' },
         { name: 'egg', amount: 1 },
         { heading: 'Filling' },
-        { name: 'Butter', amount: 1, unit: 'hg' },
+        { name: 'Butter', amount: 100, unit: 'g' },
         { name: 'egg', amount: 2 },
-        { name: 'butter', amount: 1, unit: 'ss' },
+        { name: 'butter', amount: 1, unit: 'tbsp' },
       ],
       1,
     )
@@ -267,7 +267,7 @@ describe('adding to what is already on the list', () => {
       { name: 'onions', amount: 2 },
       { name: 'minced beef', amount: 250, unit: 'g' },
       { name: 'milk', amount: 3, unit: 'dl' },
-      { name: 'salt', amount: 1, unit: 'ts' },
+      { name: 'salt', amount: 1, unit: 'tsp' },
       { name: 'red wine', amount: 2 },
       { name: 'egg', amount: 2 },
       { name: 'carrots', amount: 2 },
@@ -297,22 +297,12 @@ describe('adding to what is already on the list', () => {
   })
 })
 
-describe('Norwegian food words for shop sections', () => {
+describe('food words for shop sections', () => {
   test.each([
-    ['Melk', 'dairy'],
-    ['Kremfløte', 'dairy'],
-    ['Smør', 'dairy'],
-    ['Tomater', 'fruit_veg'],
-    ['Gulrøtter', 'fruit_veg'],
-    ['Rødløk', 'fruit_veg'],
-    ['Epler', 'fruit_veg'],
-    ['Kjøttdeig', 'meat_fish'],
-    ['Kyllingfilet', 'meat_fish'],
-    ['Laks', 'meat_fish'],
-    ['Hvetemel', 'dry_goods'],
     ['Black pepper', 'dry_goods'],
+    ['Coconut milk', 'dry_goods'],
     ['Buttermilk', 'dairy'],
-    ['Brød', 'bread'],
+    ['Cornbread', 'bread'],
   ])('%s goes in %s', (name, section) => {
     expect(guessSection(name)).toBe(section)
   })
@@ -322,14 +312,14 @@ describe('finding recipes', () => {
   const lasagne = {
     title: 'Lasagne',
     tags: ['Dinner'],
-    ingredients: [{ heading: 'Sauce' }, { name: 'Kikerter', amount: 200, unit: 'g' }] as IngredientLine[],
+    ingredients: [{ heading: 'Sauce' }, { name: 'Chickpeas', amount: 200, unit: 'g' }] as IngredientLine[],
   }
 
   test('by title, tag or ingredient, ignoring case and accents', () => {
     expect(matchesSearch(lasagne, 'lasagne')).toBe(true)
     expect(matchesSearch(lasagne, 'dinner')).toBe(true)
-    expect(matchesSearch(lasagne, 'kikerter')).toBe(true)
-    expect(matchesSearch(lasagne, 'lasagne kikerter')).toBe(true)
+    expect(matchesSearch(lasagne, 'chickpeas')).toBe(true)
+    expect(matchesSearch(lasagne, 'lasagne chickpeas')).toBe(true)
     expect(matchesSearch(lasagne, 'lasagne soup')).toBe(false)
     expect(matchesSearch(lasagne, '')).toBe(true)
     expect(matchesSearch({ ...lasagne, title: 'Crème brûlée' }, 'creme brulee')).toBe(true)

@@ -62,6 +62,8 @@ export interface MemoryRow {
   section: Section
   times_added: number
   last_added_at: string
+  /** Skipped often enough on Add to Groceries that it starts unticked. */
+  usually_at_home?: boolean
 }
 
 /** Someone else with the same list open, and when they last ticked something. */
@@ -234,7 +236,7 @@ export const api = {
   async groceryMemory(): Promise<MemoryRow[]> {
     const { data, error } = await supabase
       .from('grocery_memory')
-      .select('name_key, name, section, times_added, last_added_at')
+      .select('name_key, name, section, times_added, last_added_at, usually_at_home')
       .order('times_added', { ascending: false })
       .limit(500)
     if (error) throw error
@@ -244,6 +246,18 @@ export const api = {
   /** Stops suggesting something. */
   async forgetGrocery(nameKey: string): Promise<void> {
     const { error } = await supabase.from('grocery_memory').delete().eq('name_key', nameKey)
+    if (error) throw error
+  },
+
+  /** Remembers what was tapped off on Add to Groceries; three skips mark it "usually at home". */
+  async rememberSkipped(items: { name: string; section: Section }[]): Promise<void> {
+    if (!items.length) return
+    const { error } = await supabase.rpc('remember_skipped', { items })
+    if (error) throw error
+  },
+
+  async setUsuallyAtHome(nameKey: string, atHome: boolean): Promise<void> {
+    const { error } = await supabase.from('grocery_memory').update({ usually_at_home: atHome }).eq('name_key', nameKey)
     if (error) throw error
   },
 
