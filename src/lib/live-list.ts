@@ -1,0 +1,146 @@
+// A list that stays in step on every phone, and keeps working without signal.
+//
+// What the phone shows = the last rows the server sent, with any changes
+// still waiting in the outbox applied on top. Changes go to the outbox
+// first (saved on the phone), then to the server in order. A change that
+// can't be sent for lack of signal waits; one the server refuses is dropped.
+// Ids are made on the phone, so sending an "add" twice does no harm.
+import type { Section } from './groceries'
+import { readLocal, writeLocal } from './storage'
+
+export interface ListItem {
+  id: string
+  list_id: string
+  name: string
+  quantity: number
+  got: number
+  unit: string | null
+  note: string | null
+  section: Section
+  added_by: string | null
+  done_at: string | null
+  done_by: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type ItemPatch = Partial<Pick<ListItem, 'name' | 'quantity' | 'got' | 'unit' | 'note' | 'section'>>
+
+/** A new item, or (for Undo) one put back exactly as it was. */
+export type NewItem = Pick<ListItem, 'id' | 'list_id' | 'name' | 'quantity' | 'unit' | 'note' | 'section'> &
+  Partial<Pick<ListItem, 'got' | 'added_by' | 'created_at'>>
+
+export type ListOp =
+  | { kind: 'add'; item: NewItem }
+  | { kind: 'change'; id: string; patch: ItemPatch }
+  | { kind: 'remove'; id: string }
+  | { kind: 'finish'; list_id: string }
+
+/** Why a send failed: `offline` waits and tries again, anything else is dropped. */
+export class SendError extends Error {
+  readonly offline: boolean
+  constructor(message: string, offline: boolean) {
+    super(message)
+    this.offline = offline
+  }
+}
+
+/** Keeps got within quantity and done_at in step, as the database does. */
+function settle(item: ListItem, me: string | null, now: string): ListItem {
+  const got = Math.min(item.got, item.quantity)
+  const done = got >= item.quantity
+  return {
+    ...item,
+    got,
+    done_at: done ? (item.done_at ?? now) : null,
+    done_by: done ? (item.done_by ?? me) : null,
+  }
+}
+
+/** What the phone shows straight away for one change, before the server answers. */
+export function applyOp(items: ListItem[], op: ListOp, me: string | null, now = new Date().toISOString()): ListItem[] {
+  switch (op.kind) {
+    case 'add':
+      if (items.some((i) => i.id === op.item.id)) return items
+      return [
+        ...items,
+        settle(
+          {
+            ...op.item,
+            got: op.item.got ?? 0,
+            added_by: op.item.added_by ?? me,
+            created_at: op.item.created_at ?? now,
+            done_at: null,
+            done_by: null,
+            updated_at: now,
+          },
+          me,
+          now,
+        ),
+      ]
+    case 'change':
+      return items.map((i) => (i.id === op.id ? settle({ ...i, ...op.patch, updated_at: now }, me, now) : i))
+    case 'remove':
+      return items.filter((i) => i.id !== op.id)
+    case 'finish':
+      return items
+        .filter((i) => i.list_id !== op.list_id || i.got < i.quantity)
+        .map((i) => (i.list_id === op.list_id && i.got > 0 ? { ...i, quantity: i.quantity - i.got, got: 0 } : i))
+  }
+}
+
+/** The server's rows with the waiting changes applied on top. */
+export function visible(server: ListItem[], pending: ListOp[], me: string | null): ListItem[] {
+  return pending.reduce((items, op) => applyOp(items, op, me), server)
+}
+
+/** Puts a row from the server (a fetch or a live event) in place. */
+export function upsertRow(items: ListItem[], row: ListItem): ListItem[] {
+  const at = items.findIndex((i) => i.id === row.id)
+  if (at === -1) return [...items, row]
+  const next = items.slice()
+  next[at] = row
+  return next
+}
+
+// ---- Saved on the phone
+
+const outboxKey = (listId: string) => `nest.outbox.${listId}`
+const cacheKey = (listId: string) => `nest.list.${listId}`
+
+function readJson<T>(key: string, fallback: T): T {
+  const raw = readLocal(key)
+  if (!raw) return fallback
+  try {
+    return JSON.parse(raw) as T
+  } catch {
+    return fallback
+  }
+}
+
+export const saved = {
+  outbox: (listId: string) => readJson<ListOp[]>(outboxKey(listId), []),
+  setOutbox: (listId: string, ops: ListOp[]) => writeLocal(outboxKey(listId), ops.length ? JSON.stringify(ops) : null),
+  items: (listId: string) => readJson<ListItem[]>(cacheKey(listId), []),
+  setItems: (listId: string, items: ListItem[]) => writeLocal(cacheKey(listId), JSON.stringify(items)),
+}
+
+/**
+ * Sends waiting changes in order until one can't go for lack of signal.
+ * Returns what is still waiting and what the server refused.
+ */
+export async function flush(
+  ops: ListOp[],
+  send: (op: ListOp) => Promise<void>,
+): Promise<{ waiting: ListOp[]; refused: ListOp[] }> {
+  const refused: ListOp[] = []
+  for (let i = 0; i < ops.length; i++) {
+    try {
+      await send(ops[i])
+    } catch (e) {
+      if (e instanceof SendError && !e.offline) refused.push(ops[i])
+      else return { waiting: ops.slice(i), refused }
+    }
+  }
+  return { waiting: [], refused }
+}

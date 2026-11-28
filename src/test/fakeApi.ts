@@ -2,7 +2,8 @@
 // Supabase. It records calls and lets a test log someone in or out.
 import type { Session } from '@supabase/supabase-js'
 import { vi } from 'vitest'
-import type { AdminAction, Api, DeviceRow, NestData, Profile } from '../lib/api'
+import type { AdminAction, Api, DeviceRow, LiveHandlers, MemoryRow, NestData, Profile } from '../lib/api'
+import { applyOp, SendError, type ListItem, type ListOp } from '../lib/live-list'
 
 export const RADEK: Profile = {
   id: 'u-radek',
@@ -44,6 +45,29 @@ interface Options {
   password?: string
   loadFails?: boolean
   devices?: DeviceRow[]
+  items?: ListItem[]
+}
+
+export const LIST_ID = 'list-1'
+
+/** A grocery item as the server would send it. */
+export function itemRow(name: string, extra: Partial<ListItem> = {}): ListItem {
+  return {
+    id: `item-${name.toLowerCase()}`,
+    list_id: LIST_ID,
+    name,
+    quantity: 1,
+    got: 0,
+    unit: null,
+    note: null,
+    section: 'other',
+    added_by: 'u-didem',
+    done_at: null,
+    done_by: null,
+    created_at: '2026-11-28T10:00:00Z',
+    updated_at: '2026-11-28T10:00:00Z',
+    ...extra,
+  }
 }
 
 export const DEVICES: DeviceRow[] = [
@@ -76,6 +100,15 @@ export function fakeApi(opts: Options = {}) {
   const others: Profile[] = [RADEK, DIDEM].filter((p) => p.id !== me.id).map((p) => ({ ...p }))
   let householdName = 'Nest'
   let devices = (opts.devices ?? DEVICES).map((d) => ({ ...d }))
+
+  // The grocery list "on the server", and a switch to pretend there's no signal.
+  const list = {
+    items: (opts.items ?? []).map((i) => ({ ...i })),
+    memory: [] as MemoryRow[],
+    offline: false,
+    live: null as LiveHandlers | null,
+    sent: [] as ListOp[],
+  }
 
   const setSession = (s: Session | null) => {
     session = s
@@ -133,6 +166,30 @@ export function fakeApi(opts: Options = {}) {
     endUserSessions: vi.fn(async (userId: string) => {
       devices = devices.filter((d) => d.user_id !== userId)
     }),
+    groceryList: vi.fn(async () => ({ id: LIST_ID, name: 'Groceries' })),
+    listItems: vi.fn(async () => {
+      if (list.offline) throw new Error('offline')
+      return list.items.map((i) => ({ ...i }))
+    }),
+    groceryMemory: vi.fn(async () => list.memory.map((m) => ({ ...m }))),
+    forgetGrocery: vi.fn(async (key: string) => {
+      list.memory = list.memory.filter((m) => m.name_key !== key)
+    }),
+    sendListOp: vi.fn(async (op: ListOp) => {
+      if (list.offline) throw new SendError('Failed to fetch', true)
+      list.sent.push(op)
+      list.items = applyOp(list.items, op, me.id)
+    }),
+    subscribeList: vi.fn((_listId: string, _userId: string, handlers: LiveHandlers) => {
+      list.live = handlers
+      handlers.onStatus(true)
+      return {
+        stop: () => {
+          list.live = null
+        },
+        announce: vi.fn(),
+      }
+    }),
     admin: vi.fn(async (body: AdminAction): Promise<string | null> => {
       switch (body.action) {
         case 'create_user':
@@ -156,5 +213,5 @@ export function fakeApi(opts: Options = {}) {
     }),
   } satisfies Api
 
-  return { api, setSession }
+  return { api, setSession, list }
 }

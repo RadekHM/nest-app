@@ -136,6 +136,7 @@
   bottom: calc(112px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   z-index: 20;
+  width: max-content;
   max-width: calc(100% - 40px);
   padding: 10px 18px;
   border-radius: 18px;
@@ -143,7 +144,59 @@
   color: #ffffff;
   font-weight: 800;
   box-shadow: var(--shadow);
-  animation: toast 2.4s var(--ease-out) both;
+  animation: toast var(--toast-ms, 2.4s) var(--ease-out) both;
+}
+
+/* A toast with a button (Undo) is easier to hit and shows its time running out. */
+.toast--action {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  overflow: hidden;
+  padding: 8px 8px 8px 18px;
+  animation-name: toast-stay;
+}
+
+.toast__action {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--nav);
+  font-weight: 900;
+}
+
+.toast__timer {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 100%;
+  background: var(--accent-soft);
+  transform-origin: 0 50%;
+  animation: toast-timer var(--toast-ms) linear both;
+}
+
+@keyframes toast-stay {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 16px);
+  }
+  6%,
+  94% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+
+@keyframes toast-timer {
+  to {
+    transform: scaleX(0);
+  }
 }
 
 @keyframes toast {
