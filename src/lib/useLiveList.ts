@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { LiveHandle, PresenceEntry } from './api'
-import { applyOp, flush, saved, upsertRow, visible, type ItemPatch, type ListItem, type ListOp, type NewItem } from './live-list'
+import { applyOp, flush, jobFieldsOf, saved, upsertRow, visible, type ItemPatch, type ListItem, type ListOp, type NewItem } from './live-list'
 import { useReady } from './nest-context'
 
 const RETRY_MS = 20_000
@@ -173,8 +173,9 @@ export function useLiveList(listId: string, onRefused?: (ops: ListOp[]) => void)
     (before: ListItem[]) => {
       for (const item of before) {
         const { id, list_id, name, quantity, got, unit, note, section, added_by, created_at } = item
-        queue({ kind: 'add', item: { id, list_id, name, quantity, got, unit, note, section, added_by, created_at } })
-        queue({ kind: 'change', id, patch: { name, quantity, got, unit, note, section } })
+        const job = jobFieldsOf(item)
+        queue({ kind: 'add', item: { id, list_id, name, quantity, got, unit, note, section, added_by, created_at, ...job } })
+        queue({ kind: 'change', id, patch: { name, quantity, got, unit, note, section, ...job } })
       }
     },
     [queue],

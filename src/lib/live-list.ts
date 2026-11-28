@@ -8,7 +8,42 @@
 import type { Section } from './groceries'
 import { readLocal, writeLocal } from './storage'
 
-export interface ListItem {
+export type RepeatUnit = 'day' | 'week' | 'month'
+
+/** Used by To-dos only; grocery items leave them empty. */
+export interface JobFields {
+  /** 'YYYY-MM-DD', or null for Someday. */
+  due_on: string | null
+  /** Who it's for, or null for either of us. */
+  assigned_to: string | null
+  repeat_every: number | null
+  repeat_unit: RepeatUnit | null
+  take_turns: boolean
+}
+
+export const NO_JOB_FIELDS: JobFields = {
+  due_on: null,
+  assigned_to: null,
+  repeat_every: null,
+  repeat_unit: null,
+  take_turns: false,
+}
+
+/**
+ * The job columns of an item, filled in for a grocery item (or an old row
+ * saved on the phone before To-dos existed).
+ */
+export function jobFieldsOf(item: Partial<JobFields>): JobFields {
+  return {
+    due_on: item.due_on ?? null,
+    assigned_to: item.assigned_to ?? null,
+    repeat_every: item.repeat_every ?? null,
+    repeat_unit: item.repeat_unit ?? null,
+    take_turns: item.take_turns ?? false,
+  }
+}
+
+export interface ListItem extends JobFields {
   id: string
   list_id: string
   name: string
@@ -24,11 +59,11 @@ export interface ListItem {
   updated_at: string
 }
 
-export type ItemPatch = Partial<Pick<ListItem, 'name' | 'quantity' | 'got' | 'unit' | 'note' | 'section'>>
+export type ItemPatch = Partial<Pick<ListItem, 'name' | 'quantity' | 'got' | 'unit' | 'note' | 'section'> & JobFields>
 
 /** A new item, or (for Undo) one put back exactly as it was. */
 export type NewItem = Pick<ListItem, 'id' | 'list_id' | 'name' | 'quantity' | 'unit' | 'note' | 'section'> &
-  Partial<Pick<ListItem, 'got' | 'added_by' | 'created_at'>>
+  Partial<Pick<ListItem, 'got' | 'added_by' | 'created_at'> & JobFields>
 
 export type ListOp =
   | { kind: 'add'; item: NewItem }
@@ -66,6 +101,7 @@ export function applyOp(items: ListItem[], op: ListOp, me: string | null, now = 
         ...items,
         settle(
           {
+            ...NO_JOB_FIELDS,
             ...op.item,
             got: op.item.got ?? 0,
             added_by: op.item.added_by ?? me,
