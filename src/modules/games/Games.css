@@ -1,0 +1,106 @@
+/* Doodle's paper: a square sheet that stays white in dark mode too, so a
+   drawing looks the same on both phones. */
+.paper {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--radius-m);
+  background: #fffdf8;
+  box-shadow: var(--shadow), inset 0 0 0 1px rgba(35, 48, 42, 0.08);
+  overflow: hidden;
+}
+
+.paper__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* The finger draws instead of scrolling or zooming the page. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.paper__hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  color: #b8c2bb;
+  font-size: 1.3rem;
+  font-weight: 800;
+  pointer-events: none;
+}
+
+.drawpad {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.drawpad__colours {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 6px;
+}
+
+.drawpad__colour {
+  aspect-ratio: 1;
+  min-height: 28px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.5);
+  transition: transform 0.2s var(--spring);
+}
+
+.drawpad__colour[aria-checked='true'] {
+  transform: scale(1.18);
+  box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--ink);
+}
+
+.drawpad__tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.drawpad__brushes {
+  display: flex;
+  gap: 6px;
+  margin-right: auto;
+}
+
+.drawpad__tool {
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16px;
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+
+.drawpad__tool[aria-checked='true'],
+.drawpad__tool[aria-pressed='true'] {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.drawpad__tool:disabled {
+  opacity: 0.4;
+}
+
+.drawpad__dot {
+  display: block;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.replay {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
