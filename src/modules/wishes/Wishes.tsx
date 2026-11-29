@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { BirdAvatar } from '../../components/birds'
-import type { ClaimOp, Profile, WishClaim } from '../../lib/api'
+import type { ClaimOp, LinkInfo, Profile, WishClaim } from '../../lib/api'
 import type { ItemPatch, ListItem } from '../../lib/live-list'
 import { useReady } from '../../lib/nest-context'
 import { readLocal, writeLocal } from '../../lib/storage'
@@ -49,7 +49,7 @@ export function Wishes() {
 }
 
 function WishList({ listId }: { listId: string }) {
-  const { data } = useReady()
+  const { api, data } = useReady()
   const toast = useToast()
   const me = data.me.id
   const list = useLiveList(listId, () => toast("Someone changed that at the same time. Here's the latest."))
@@ -83,9 +83,9 @@ function WishList({ listId }: { listId: string }) {
   const total = current === 'ours' ? totalText(totalOf(view.open, rates)) : null
   const heads = current === 'theirs' ? view.gotIt.filter((w) => gotItThemselves(w, claims.byWish.get(w.id), me)) : []
 
-  const add = (fields: AddedWish) => {
+  const add = (fields: AddedWish): string => {
     const group = view.open.filter((w) => loveOf(w) === fields.love)
-    list.add({
+    const id = list.add({
       name: fields.name,
       quantity: 1,
       unit: null,
@@ -94,15 +94,32 @@ function WishList({ listId }: { listId: string }) {
       price: fields.price,
       currency: fields.currency,
       link: fields.link,
+      image_url: fields.image,
       love: fields.love,
       rank: bottomRank(group),
       wish_for: current === 'ours' ? null : current === 'mine' ? me : (partner?.id ?? null),
       secret_from: current === 'theirs' ? (partner?.id ?? null) : null,
     })
     setStar((n) => n + 1)
+    return id
   }
 
-  const change = (wish: ListItem, patch: ItemPatch) => list.change(wish.id, patch)
+  const change = (wish: ListItem, patch: ItemPatch) => {
+    list.change(wish.id, patch)
+    // A new link: fetch its picture, and its price if the wish has none.
+    if (patch.link) {
+      void api.readLink(patch.link).then((info) => {
+        if (!info) return
+        const fill: ItemPatch = {}
+        if (info.image) fill.image_url = info.image
+        if (info.price !== null && wish.price === null && patch.price == null) {
+          fill.price = info.price
+          fill.currency = info.currency
+        }
+        if (Object.keys(fill).length) list.change(wish.id, fill)
+      })
+    }
+  }
 
   const setLove = (wish: ListItem, love: Love) => {
     if (loveOf(wish) === love) return
@@ -172,7 +189,7 @@ function WishList({ listId }: { listId: string }) {
         )}
       </div>
 
-      <AddWish shelf={current} partner={partner} onAdd={add} />
+      <AddWish shelf={current} partner={partner} onAdd={add} onFill={(id, patch) => list.change(id, patch)} />
 
       {list.waiting > 0 && (
         <p className="wishes__offline" role="status">
@@ -300,20 +317,90 @@ interface AddedWish {
   price: number | null
   currency: ListItem['currency']
   link: string | null
+  image: string | null
   love: Love
 }
 
-function AddWish({ shelf, partner, onAdd }: { shelf: Shelf; partner: Profile | undefined; onAdd: (wish: AddedWish) => void }) {
+/** What the shop page adds to what was typed: never overriding it. */
+function fromShop(read: NonNullable<ReturnType<typeof readWish>>, info: LinkInfo | null) {
+  // A pasted link alone is named after the shop until the page says better.
+  const placeholder = !!read.words.link && read.name.toLowerCase() === read.words.link.toLowerCase()
+  return {
+    name: placeholder && info?.name ? info.name : read.name,
+    price: read.price ?? info?.price ?? null,
+    currency: read.price !== null ? read.currency : (info?.currency ?? null),
+    image: info?.image ?? null,
+    placeholder,
+  }
+}
+
+function AddWish({
+  shelf,
+  partner,
+  onAdd,
+  onFill,
+}: {
+  shelf: Shelf
+  partner: Profile | undefined
+  onAdd: (wish: AddedWish) => string
+  /** Fills in what the shop page said, for a wish added before it answered. */
+  onFill: (id: string, patch: ItemPatch) => void
+}) {
+  const { api } = useReady()
   const [text, setText] = useState('')
   const [ignore, setIgnore] = useState<Found[]>([])
   const [love, setLove] = useState<Love>(DEFAULT_LOVE)
+  const [pages, setPages] = useState<Record<string, LinkInfo | null>>({})
+  const asked = useRef(new Map<string, Promise<LinkInfo | null>>())
   const input = useRef<HTMLInputElement>(null)
   const read = text.trim() ? readWish(text, ignore) : null
+  const link = read?.link ?? null
+
+  const lookUp = useCallback(
+    (url: string) => {
+      let answer = asked.current.get(url)
+      if (!answer) {
+        answer = api.readLink(url).catch(() => null)
+        asked.current.set(url, answer)
+        void answer.then((info) => setPages((p) => ({ ...p, [url]: info })))
+      }
+      return answer
+    },
+    [api],
+  )
+
+  // Look the link up a moment after it's pasted.
+  useEffect(() => {
+    if (!link || asked.current.has(link)) return
+    const timer = window.setTimeout(() => void lookUp(link), 300)
+    return () => window.clearTimeout(timer)
+  }, [link, lookUp])
+
+  const known = link !== null && link in pages
+  const info = link && known ? pages[link] : null
+  const looking = link !== null && !known
+  const shown = read ? fromShop(read, info) : null
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (!read) return
-    onAdd({ name: read.name, price: read.price, currency: read.currency, link: read.link, love })
+    if (!read || !shown) return
+    const id = onAdd({ name: shown.name, price: shown.price, currency: shown.currency, link: read.link, image: shown.image, love })
+    // Added before the shop answered: fill it in when it does.
+    if (link && !known) {
+      const before = read
+      void lookUp(link).then((later) => {
+        if (!later) return
+        const fill = fromShop(before, later)
+        const patch: ItemPatch = {}
+        if (fill.placeholder && later.name) patch.name = later.name
+        if (fill.image) patch.image_url = fill.image
+        if (before.price === null && later.price !== null) {
+          patch.price = later.price
+          patch.currency = later.currency
+        }
+        if (Object.keys(patch).length) onFill(id, patch)
+      })
+    }
     setText('')
     setIgnore([])
     setLove(DEFAULT_LOVE)
@@ -356,12 +443,28 @@ function AddWish({ shelf, partner, onAdd }: { shelf: Shelf; partner: Profile | u
         </button>
       </div>
 
-      {read && (
+      {read && shown && (
         <div className="wishes__reading" aria-label="What it understood">
+          {(shown.image || (info?.name && shown.placeholder)) && (
+            <span className="wishes__found pop-in">
+              {shown.image && <img src={shown.image} alt="" width={36} height={36} referrerPolicy="no-referrer" />}
+              <span>{shown.name}</span>
+            </span>
+          )}
+          {looking && (
+            <span className="wish-chip wish-chip--quiet wishes__looking" role="status">
+              Looking at the shop…
+            </span>
+          )}
           {read.price !== null && (
             <Piece label={`Price ${formatPrice(read.price, read.currency)}`} onDrop={() => setIgnore((l) => [...l, 'price'])}>
               {formatPrice(read.price, read.currency)}
             </Piece>
+          )}
+          {read.price === null && shown.price !== null && (
+            <span className="wish-chip wish-chip--read pop-in" aria-label={`Price from the shop ${formatPrice(shown.price, shown.currency)}`}>
+              {formatPrice(shown.price, shown.currency)}
+            </span>
           )}
           {read.link && (
             <Piece label={`Link to ${read.words.link}`} onDrop={() => setIgnore((l) => [...l, 'link'])}>

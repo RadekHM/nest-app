@@ -688,3 +688,33 @@
     display: none;
   }
 }
+
+/* What the shop page said: its picture and the product's name. */
+.wishes__found {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 800;
+}
+
+.wishes__found img {
+  border-radius: 10px;
+  object-fit: cover;
+  background: var(--surface-soft);
+}
+
+.wishes__looking {
+  animation: wish-looking 1.2s ease-in-out infinite alternate;
+}
+@keyframes wish-looking {
+  to {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wishes__looking {
+    animation: none;
+  }
+}
