@@ -2,8 +2,9 @@
 // Supabase. It records calls and lets a test log someone in or out.
 import type { Session } from '@supabase/supabase-js'
 import { vi } from 'vitest'
-import type { AdminAction, Api, BookHandlers, DeviceRow, LiveHandlers, MemoryRow, NestData, Profile } from '../lib/api'
-import { applyOp, NO_JOB_FIELDS, SendError, type ListItem, type ListOp } from '../lib/live-list'
+import type { AdminAction, Api, BookHandlers, ClaimOp, DeviceRow, LiveHandlers, MemoryRow, NestData, Profile, Rates, WishClaim } from '../lib/api'
+import { applyOp, NO_JOB_FIELDS, NO_WISH_FIELDS, SendError, type ListItem, type ListOp } from '../lib/live-list'
+import { applyClaimOp } from '../lib/useClaims'
 import { applyBookOp, NEW_RECIPE, type Book, type BookOp, type Recipe } from '../lib/recipe-book'
 
 export const RADEK: Profile = {
@@ -48,6 +49,8 @@ interface Options {
   devices?: DeviceRow[]
   items?: ListItem[]
   book?: Partial<Book>
+  claims?: WishClaim[]
+  rates?: Rates
 }
 
 export const LIST_ID = 'list-1'
@@ -69,6 +72,20 @@ export function itemRow(name: string, extra: Partial<ListItem> = {}): ListItem {
     created_at: '2026-11-28T10:00:00Z',
     updated_at: '2026-11-28T10:00:00Z',
     ...NO_JOB_FIELDS,
+    ...NO_WISH_FIELDS,
+    ...extra,
+  }
+}
+
+/** A claim as the server would send it. */
+export function claimRow(itemId: string, extra: Partial<WishClaim> = {}): WishClaim {
+  return {
+    item_id: itemId,
+    claimed_by: 'u-radek',
+    state: 'claimed',
+    was_secret: false,
+    given_at: null,
+    created_at: '2026-11-28T10:00:00Z',
     ...extra,
   }
 }
@@ -127,6 +144,9 @@ export function fakeApi(opts: Options = {}) {
     live: null as LiveHandlers | null,
     sent: [] as ListOp[],
     skipped: [] as string[],
+    claims: (opts.claims ?? []).map((c) => ({ ...c })),
+    claimsSent: [] as ClaimOp[],
+    rates: { ...(opts.rates ?? {}) } as Rates,
   }
 
   // The recipe book "on the server".
@@ -201,6 +221,20 @@ export function fakeApi(opts: Options = {}) {
     groceryList: vi.fn(async () => ({ id: LIST_ID, name: 'Groceries' })),
     // One list on the fake server is enough: a test opens one module at a time.
     todoList: vi.fn(async () => ({ id: LIST_ID, name: 'To-dos' })),
+    wishList: vi.fn(async () => ({ id: LIST_ID, name: 'Wishes' })),
+    wishClaims: vi.fn(async () => {
+      if (list.offline) throw new Error('offline')
+      return list.claims.map((c) => ({ ...c }))
+    }),
+    sendClaimOp: vi.fn(async (op: ClaimOp) => {
+      if (list.offline) throw new SendError('Failed to fetch', true)
+      list.claimsSent.push(op)
+      list.claims = applyClaimOp(list.claims, op, me.id)
+      if (op.kind === 'give' || op.kind === 'ungive') {
+        list.items = applyOp(list.items, { kind: 'change', id: op.item_id, patch: { got: op.kind === 'give' ? 1 : 0 } }, me.id)
+      }
+    }),
+    exchangeRates: vi.fn(async () => ({ ...list.rates })),
     listItems: vi.fn(async () => {
       if (list.offline) throw new Error('offline')
       return list.items.map((i) => ({ ...i }))

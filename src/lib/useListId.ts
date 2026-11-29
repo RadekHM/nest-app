@@ -3,15 +3,17 @@ import type { Api } from './api'
 import { useReady } from './nest-context'
 import { readLocal, writeLocal } from './storage'
 
-export type ListKind = 'groceries' | 'todos'
+export type ListKind = 'groceries' | 'todos' | 'wishes'
 
 /** Where each list's id is remembered on the phone. */
 export const LIST_ID_KEY: Record<ListKind, string> = {
   groceries: 'nest.groceries.list',
   todos: 'nest.todos.list',
+  wishes: 'nest.wishes.list',
 }
 
-export const fetchList = (api: Api, kind: ListKind) => (kind === 'groceries' ? api.groceryList() : api.todoList())
+export const fetchList = (api: Api, kind: ListKind) =>
+  kind === 'groceries' ? api.groceryList() : kind === 'todos' ? api.todoList() : api.wishList()
 
 /**
  * The household's list of this kind. Its id is remembered on the phone, so

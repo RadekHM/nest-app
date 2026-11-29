@@ -3,7 +3,7 @@
 import type { PostgrestError, Session } from '@supabase/supabase-js'
 import type { Bird } from './birds'
 import type { Section } from './groceries'
-import { SendError, type ListItem, type ListOp } from './live-list'
+import { SendError, type Currency, type ListItem, type ListOp } from './live-list'
 import type { Book, BookOp, Cooked, Heart, Recipe } from './recipe-book'
 import { supabase } from './supabase'
 
@@ -71,6 +71,28 @@ export interface PresenceEntry {
   user_id: string
   ticked_at: string | null
 }
+
+export type ClaimState = 'claimed' | 'bought' | 'given'
+
+/** "I'll get this", as the database keeps it. */
+export interface WishClaim {
+  item_id: string
+  claimed_by: string
+  state: ClaimState
+  was_secret: boolean
+  given_at: string | null
+  created_at: string
+}
+
+export type ClaimOp =
+  | { kind: 'claim'; item_id: string }
+  | { kind: 'state'; item_id: string; state: 'claimed' | 'bought' }
+  | { kind: 'drop'; item_id: string }
+  | { kind: 'give'; item_id: string }
+  | { kind: 'ungive'; item_id: string }
+
+/** Kroner per unit of each foreign currency we have a rate for. */
+export type Rates = Partial<Record<Currency, number>>
 
 export interface LiveHandlers {
   onRow: (row: ListItem) => void
@@ -141,7 +163,17 @@ async function listOfKind(kind: string): Promise<ListRow> {
 }
 
 const ITEM_COLUMNS =
-  'id, list_id, name, quantity, got, unit, note, section, added_by, done_at, done_by, created_at, updated_at, due_on, assigned_to, repeat_every, repeat_unit, take_turns'
+  'id, list_id, name, quantity, got, unit, note, section, added_by, done_at, done_by, created_at, updated_at, due_on, assigned_to, repeat_every, repeat_unit, take_turns, wish_for, secret_from, link, image_url, price, currency, love, rank'
+
+/** Postgres numeric can arrive as text; the app keeps prices as numbers. */
+function itemFrom(row: unknown): ListItem {
+  const item = row as ListItem
+  return item.price === null || item.price === undefined || typeof item.price === 'number'
+    ? item
+    : { ...item, price: Number(item.price) }
+}
+
+const CLAIM_COLUMNS = 'item_id, claimed_by, state, was_secret, given_at, created_at'
 
 const RECIPE_COLUMNS =
   'id, title, yield_amount, yield_unit, minutes, ingredients, steps, notes, tags, photo_path, source, created_by, updated_by, created_at, updated_at, archived_at'
@@ -238,10 +270,15 @@ export const api = {
     return listOfKind('todos')
   },
 
+  /** The household's Wishes list, which the database creates for us. */
+  wishList(): Promise<ListRow> {
+    return listOfKind('wishes')
+  },
+
   async listItems(listId: string): Promise<ListItem[]> {
     const { data, error } = await supabase.from('list_items').select(ITEM_COLUMNS).eq('list_id', listId).order('created_at')
     if (error) throw error
-    return data as ListItem[]
+    return (data as unknown[]).map(itemFrom)
   },
 
   async groceryMemory(): Promise<MemoryRow[]> {
@@ -302,7 +339,7 @@ export const api = {
     let tickedAt: string | null = null
     const channel = supabase.channel(`list:${listId}`, { config: { presence: { key: userId } } })
     const filter = `list_id=eq.${listId}`
-    const onRow = (payload: { new: unknown }) => handlers.onRow(payload.new as ListItem)
+    const onRow = (payload: { new: unknown }) => handlers.onRow(itemFrom(payload.new))
 
     channel
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'list_items', filter }, onRow)
@@ -332,6 +369,51 @@ export const api = {
         void channel.track({ user_id: userId, ticked_at: at })
       },
     }
+  },
+
+  // ---- Wishes: claims and exchange rates
+
+  /**
+   * The claims this person may know about. The database leaves out claims
+   * on their own wishes until they're given, so this is safe to show as is.
+   * Never live: see the Wishes migration for why.
+   */
+  async wishClaims(): Promise<WishClaim[]> {
+    const { data, error } = await supabase.from('wish_claims').select(CLAIM_COLUMNS)
+    if (error) throw error
+    return data as WishClaim[]
+  },
+
+  /** Sends one claim change. Throws a SendError that says whether to try again. */
+  async sendClaimOp(op: ClaimOp): Promise<void> {
+    let error: PostgrestError | null
+    switch (op.kind) {
+      case 'claim':
+        ;({ error } = await supabase.from('wish_claims').insert({ item_id: op.item_id }))
+        // Already ours: an earlier send got through but its answer didn't.
+        if (error?.code === '23505') error = null
+        break
+      case 'state':
+        ;({ error } = await supabase.from('wish_claims').update({ state: op.state }).eq('item_id', op.item_id))
+        break
+      case 'drop':
+        ;({ error } = await supabase.from('wish_claims').delete().eq('item_id', op.item_id))
+        break
+      case 'give':
+        ;({ error } = await supabase.rpc('give_wish', { target: op.item_id }))
+        break
+      case 'ungive':
+        ;({ error } = await supabase.rpc('ungive_wish', { target: op.item_id }))
+        break
+    }
+    if (error) throw sendError(error)
+  },
+
+  /** How many kroner a euro and a dollar are, as last fetched from Norges Bank. */
+  async exchangeRates(): Promise<Rates> {
+    const { data, error } = await supabase.from('exchange_rates').select('currency, nok')
+    if (error) throw error
+    return Object.fromEntries((data as { currency: Currency; nok: number | string }[]).map((r) => [r.currency, Number(r.nok)]))
   },
 
   // ---- Recipes
