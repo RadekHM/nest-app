@@ -9,15 +9,22 @@ import { useReady } from '../../lib/nest-context'
 import { useToast } from '../../lib/toast-context'
 import { useLiveList } from '../../lib/useLiveList'
 import { ItemSheet } from './ItemSheet'
-import { useGroceryListId, useGroceryMemory } from './useGroceries'
+import { ListSheet } from './ListSheet'
+import { useGroceryListId, useGroceryMemory, useShoppingLists, type ShoppingLists } from './useGroceries'
 import './Groceries.css'
 
 const USUALS = 8
 const SUGGESTIONS = 5
 
 export function Groceries() {
-  const { id, failed } = useGroceryListId()
-  if (id) return <GroceryList listId={id} />
+  const { id: mainId, failed } = useGroceryListId()
+  const shopping = useShoppingLists(mainId)
+  if (mainId) {
+    const listId = shopping.current ?? mainId
+    const name = shopping.lists.find((l) => l.id === listId)?.name ?? 'Groceries'
+    // A new key per list starts its live updates, outbox and screen afresh.
+    return <GroceryList key={listId} listId={listId} name={name} plain={listId !== mainId} mainId={mainId} shopping={shopping} />
+  }
   return (
     <main className="screen rise">
       <h1 className="screen__title">Groceries</h1>
@@ -26,14 +33,32 @@ export function Groceries() {
   )
 }
 
-function GroceryList({ listId }: { listId: string }) {
+/**
+ * One list on screen. The main grocery list has shop sections, suggestions
+ * and usuals; our own lists ("plain") are a simple checklist.
+ */
+function GroceryList({
+  listId,
+  name,
+  plain,
+  mainId,
+  shopping,
+}: {
+  listId: string
+  name: string
+  plain: boolean
+  mainId: string
+  shopping: ShoppingLists
+}) {
   const { data } = useReady()
   const toast = useToast()
   const list = useLiveList(listId, () => toast("Someone changed that at the same time. Here's the latest."))
-  const { memory, refresh } = useGroceryMemory()
+  const grocery = useGroceryMemory()
+  const { memory, refresh } = plain ? { memory: [] as MemoryRow[], refresh: () => {} } : grocery
   const [text, setText] = useState('')
   const [editing, setEditing] = useState<string | null>(null)
   const [hatching, setHatching] = useState(false)
+  const [listSheet, setListSheet] = useState<'new' | 'edit' | null>(null)
   const input = useRef<HTMLInputElement>(null)
 
   const people = useMemo(() => new Map(data.members.map((m) => [m.id, m])), [data.members])
@@ -50,7 +75,7 @@ function GroceryList({ listId }: { listId: string }) {
       list.change(same.id, { quantity: Math.min(same.quantity + entry.quantity, 99) })
       toast(`${same.name}: ${Math.min(same.quantity + entry.quantity, 99)} now`)
     } else {
-      list.add({ ...entry, note: null, section: section ?? guessSection(entry.name, remembered) })
+      list.add({ ...entry, note: null, section: plain ? 'other' : (section ?? guessSection(entry.name, remembered)) })
     }
     setText('')
     window.setTimeout(refresh, 1500)
@@ -98,12 +123,19 @@ function GroceryList({ listId }: { listId: string }) {
   return (
     <main className="screen groceries">
       <header className="groceries__head">
-        <div>
-          <h1 className="screen__title">Groceries</h1>
+        <div className="groceries__title">
+          <h1 className="screen__title">{name}</h1>
           <p className="screen__lead">{countLine(toGet.length, list.loaded)}</p>
         </div>
         <Presence others={list.others} people={people} />
+        {plain && (
+          <button type="button" className="groceries__options squish" aria-label={`Change ${name}`} onClick={() => setListSheet('edit')}>
+            <DotsIcon />
+          </button>
+        )}
       </header>
+
+      <ListTabs mainId={mainId} listId={listId} here={toGet.length} shopping={shopping} onNew={() => setListSheet('new')} />
 
       <form className="groceries__add" onSubmit={submit}>
         <label className="visually-hidden" htmlFor="grocery-add">
@@ -114,7 +146,7 @@ function GroceryList({ listId }: { listId: string }) {
           ref={input}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Add something, like 2 milk"
+          placeholder={plain ? 'Add something' : 'Add something, like 2 milk'}
           autoComplete="off"
           enterKeyHint="done"
           maxLength={80}
@@ -144,23 +176,33 @@ function GroceryList({ listId }: { listId: string }) {
       )}
 
       {list.loaded && list.items.length === 0 ? (
-        <EmptyNest />
+        <EmptyNest plain={plain} />
       ) : (
         <>
-          {SECTIONS.map(({ key, name }) => {
-            const rows = toGet.filter((i) => i.section === key)
-            if (!rows.length) return null
-            return (
-              <section key={key} className="groceries__section" aria-label={name}>
-                <h2 className="panel__label">{name}</h2>
-                <ul className="groceries__rows">
-                  {rows.map((item) => (
-                    <Row key={item.id} item={item} people={people} onTick={() => tick(item)} onEdit={() => setEditing(item.id)} />
-                  ))}
-                </ul>
-              </section>
-            )
-          })}
+          {plain
+            ? toGet.length > 0 && (
+                <section className="groceries__section" aria-label="To get">
+                  <ul className="groceries__rows">
+                    {toGet.map((item) => (
+                      <Row key={item.id} item={item} people={people} onTick={() => tick(item)} onEdit={() => setEditing(item.id)} />
+                    ))}
+                  </ul>
+                </section>
+              )
+            : SECTIONS.map(({ key, name: sectionName }) => {
+                const rows = toGet.filter((i) => i.section === key)
+                if (!rows.length) return null
+                return (
+                  <section key={key} className="groceries__section" aria-label={sectionName}>
+                    <h2 className="panel__label">{sectionName}</h2>
+                    <ul className="groceries__rows">
+                      {rows.map((item) => (
+                        <Row key={item.id} item={item} people={people} onTick={() => tick(item)} onEdit={() => setEditing(item.id)} />
+                      ))}
+                    </ul>
+                  </section>
+                )
+              })}
 
           {basket.length > 0 && (
             <section className="groceries__section groceries__basket" aria-label="In the basket">
@@ -184,12 +226,40 @@ function GroceryList({ listId }: { listId: string }) {
       {editingItem && (
         <ItemSheet
           item={editingItem}
+          showSections={!plain}
           onSave={(patch) => list.change(editingItem.id, patch)}
           onRemove={() => remove(editingItem)}
           onClose={() => setEditing(null)}
         />
       )}
       {hatching && <HatchingChick onDone={() => setHatching(false)} />}
+      {listSheet === 'new' && (
+        <ListSheet
+          title="New list"
+          onSave={async (listName) => {
+            const id = await shopping.create(listName)
+            if (!id) toast("That didn't save. Check the connection and try again.")
+            return id !== null
+          }}
+          onClose={() => setListSheet(null)}
+        />
+      )}
+      {listSheet === 'edit' && (
+        <ListSheet
+          title={`Change ${name}`}
+          initial={name}
+          onSave={async (listName) => {
+            const ok = listName === name || (await shopping.rename(listId, listName))
+            if (!ok) toast("That didn't save. Check the connection and try again.")
+            return ok
+          }}
+          onRemove={async () => {
+            if (!(await shopping.archive(listId, true))) return toast("That didn't save. Check the connection and try again.")
+            toast(`${name} removed`, { action: { label: 'Undo', onClick: () => void shopping.archive(listId, false) } })
+          }}
+          onClose={() => setListSheet(null)}
+        />
+      )}
     </main>
   )
 }
@@ -289,7 +359,43 @@ function Presence({ others, people }: { others: PresenceEntry[]; people: Map<str
   )
 }
 
-function EmptyNest() {
+function ListTabs({
+  mainId,
+  listId,
+  here,
+  shopping,
+  onNew,
+}: {
+  mainId: string
+  listId: string
+  here: number
+  shopping: ShoppingLists
+  onNew: () => void
+}) {
+  const tabs = [{ id: mainId, name: 'Groceries' }, ...shopping.lists]
+  const count = (id: string) => (id === listId ? here : (shopping.counts[id] ?? 0))
+  return (
+    <nav className="groceries__tabs" aria-label="Lists">
+      {tabs.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          className={`grocery-tab squish${t.id === listId ? ' grocery-tab--on' : ''}`}
+          aria-current={t.id === listId ? 'page' : undefined}
+          onClick={() => shopping.show(t.id === mainId ? null : t.id)}
+        >
+          {t.name}
+          {count(t.id) > 0 && <span className="grocery-tab__count">{count(t.id)}</span>}
+        </button>
+      ))}
+      <button type="button" className="grocery-tab grocery-tab--new squish" onClick={onNew}>
+        <PlusIcon size={14} /> New list
+      </button>
+    </nav>
+  )
+}
+
+function EmptyNest({ plain }: { plain: boolean }) {
   return (
     <div className="groceries__empty rise">
       <svg width="120" height="84" viewBox="0 0 120 84" aria-hidden="true">
@@ -302,8 +408,8 @@ function EmptyNest() {
         <path d="M14 48c6 22 26 30 46 30s40-8 46-30c-12 6-28 9-46 9s-34-3-46-9Z" fill="#B98552" />
         <path d="M20 54c14 6 26 8 40 8s26-2 40-8M28 64c10 4 20 5 32 5s22-1 32-5" fill="none" stroke="#8A5A2B" strokeWidth="2.5" strokeLinecap="round" />
       </svg>
-      <strong>Nothing to buy</strong>
-      <span>Enjoy the quiet! Add something above when you think of it.</span>
+      <strong>{plain ? 'Nothing on this list' : 'Nothing to buy'}</strong>
+      <span>{plain ? 'Add the first thing above.' : 'Enjoy the quiet! Add something above when you think of it.'}</span>
     </div>
   )
 }
@@ -320,6 +426,16 @@ function CheckIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="m5 12.5 4.5 4.5L19 7.5" />
+    </svg>
+  )
+}
+
+function DotsIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <circle cx="5" cy="12" r="2.2" />
+      <circle cx="12" cy="12" r="2.2" />
+      <circle cx="19" cy="12" r="2.2" />
     </svg>
   )
 }
