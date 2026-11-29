@@ -39,7 +39,10 @@ describe('the To-dos list', () => {
     const { list } = open()
     await screen.findByText('1 for today')
     type('Call the dentist tomorrow')
-    expect(screen.getByRole('button', { name: 'Due Tomorrow. Tap to remove' })).toBeInTheDocument()
+    expect(within(screen.getByRole('group', { name: 'When' })).getByRole('button', { name: 'Tomorrow' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
     submit()
     expect(within(group('Tomorrow')).getByRole('button', { name: 'Edit Call the dentist' })).toBeInTheDocument()
     expect(addBox()).toHaveValue('')
@@ -48,29 +51,55 @@ describe('the To-dos list', () => {
     )
   })
 
-  test('tapping a chip away keeps the words in the name', async () => {
+  test('tapping the chosen day again clears it, and its words stay in the name', async () => {
     open()
     await screen.findByText('1 for today')
-    type('Clean the car at the weekend')
-    fireEvent.click(screen.getByRole('button', { name: /^Due .*Tap to remove$/ }))
+    type('Clean the car tomorrow')
+    fireEvent.click(within(screen.getByRole('group', { name: 'When' })).getByRole('button', { name: 'Tomorrow' }))
     submit()
-    expect(within(group('Someday')).getByRole('button', { name: 'Edit Clean the car at the weekend' })).toBeInTheDocument()
+    expect(within(group('Someday')).getByRole('button', { name: 'Edit Clean the car tomorrow' })).toBeInTheDocument()
   })
 
-  test('the quick buttons set a day without typing one', async () => {
+  test('when and who can be picked straight away, without typing them', async () => {
     const { list } = open()
     await screen.findByText('1 for today')
     type('Water the plants')
-    fireEvent.click(screen.getByRole('button', { name: 'Today' }))
+    fireEvent.click(within(screen.getByRole('group', { name: 'When' })).getByRole('button', { name: 'Today' }))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Who' })).getByRole('button', { name: 'Didem' }))
     submit()
-    await waitFor(() => expect(list.items.find((i) => i.name === 'Water the plants')?.due_on).toBe(today))
+    await waitFor(() =>
+      expect(list.items.find((i) => i.name === 'Water the plants')).toMatchObject({ due_on: today, assigned_to: 'u-didem' }),
+    )
+  })
+
+  test('any other day comes from the date picker', async () => {
+    const { list } = open()
+    await screen.findByText('1 for today')
+    type('Renew the passport')
+    fireEvent.change(screen.getByLabelText('Pick a day'), { target: { value: day(10) } })
+    expect(screen.getByLabelText(/^Due .*Pick another day$/)).toBeInTheDocument()
+    submit()
+    await waitFor(() => expect(list.items.find((i) => i.name === 'Renew the passport')?.due_on).toBe(day(10)))
+  })
+
+  test('the box starts with no day and either of us', async () => {
+    open()
+    await screen.findByText('1 for today')
+    type('Paint the fence')
+    expect(within(screen.getByRole('group', { name: 'Who' })).getByRole('button', { name: 'Either of us' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    const when = within(screen.getByRole('group', { name: 'When' }))
+    expect(when.getByRole('button', { name: 'Today' })).toHaveAttribute('aria-pressed', 'false')
+    expect(when.getByRole('button', { name: 'Tomorrow' })).toHaveAttribute('aria-pressed', 'false')
   })
 
   test('@name makes it for one of us, and a repeat comes along', async () => {
     const { list } = open()
     await screen.findByText('1 for today')
     type('Bins every 2 weeks @didem')
-    expect(screen.getByRole('button', { name: 'For Didem. Tap to remove' })).toBeInTheDocument()
+    expect(within(screen.getByRole('group', { name: 'Who' })).getByRole('button', { name: 'Didem' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Every 2 weeks. Tap to remove' })).toBeInTheDocument()
     submit()
     await waitFor(() =>

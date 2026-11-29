@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { BirdAvatar } from '../../components/birds'
 import type { Profile } from '../../lib/api'
 import type { ItemPatch, ListItem, RepeatUnit } from '../../lib/live-list'
-import { addDays, dayLabel, nextWeek, repeatLabel, weekendOf, type Day } from '../../lib/todos'
+import { addDays, dayLabel, repeatLabel, type Day } from '../../lib/todos'
 
 interface RepeatChoice {
   label: string
@@ -79,14 +79,8 @@ export function JobSheet({
     onClose()
   }
 
-  const days: { label: string; day: Day | null }[] = [
-    { label: 'Today', day: today },
-    { label: 'Tomorrow', day: addDays(today, 1) },
-    { label: 'Weekend', day: weekendOf(today) },
-    { label: 'Next week', day: nextWeek(today) },
-    { label: 'Someday', day: null },
-  ]
-  const known = days.some((d) => d.day === due)
+  const tomorrow = addDays(today, 1)
+  const otherDay = due !== null && due !== today && due !== tomorrow
   const knownRepeat = REPEATS.some((r) => r.every === repeat.every && r.unit === repeat.unit)
 
   return (
@@ -105,21 +99,19 @@ export function JobSheet({
         <fieldset className="field sheet__sections">
           <legend>When</legend>
           <div className="todo-chips">
-            {days.map((d) => (
-              <Choice key={d.label} on={d.day === due} onClick={() => setDue(d.day)}>
-                {d.label}
-              </Choice>
-            ))}
-            {!known && due && <Choice on>{dayLabel(due, today)}</Choice>}
-            <label className="todo-chip todo-chip--pick squish">
-              Pick a day
-              <input
-                type="date"
-                aria-label="Pick a day"
-                value={due ?? ''}
-                onChange={(e) => e.target.value && setDue(e.target.value)}
-              />
+            <Choice on={due === today} onClick={() => setDue(today)}>
+              Today
+            </Choice>
+            <Choice on={due === tomorrow} onClick={() => setDue(tomorrow)}>
+              Tomorrow
+            </Choice>
+            <label className={`todo-chip todo-chip--pick squish${otherDay ? ' todo-chip--on' : ''}`}>
+              {otherDay && due ? dayLabel(due, today) : 'Pick a day'}
+              <input type="date" aria-label="Pick a day" value={due ?? ''} onChange={(e) => e.target.value && setDue(e.target.value)} />
             </label>
+            <Choice on={due === null} onClick={() => setDue(null)}>
+              No date
+            </Choice>
           </div>
         </fieldset>
 
