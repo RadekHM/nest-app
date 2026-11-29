@@ -1,5 +1,6 @@
 // Reading a shop page and Norges Bank's rates. Plain functions with no Deno
-// or network calls, so the app's tests can run them too.
+// or network calls, so the app's tests can run them too. The recipe import
+// function borrows the page helpers (jsonLd, fetchable, readSome).
 
 export type Currency = 'NOK' | 'EUR' | 'USD'
 
@@ -67,7 +68,7 @@ function metaTags(html: string): Map<string, string> {
 type Json = unknown
 
 /** Every object in the page's JSON-LD blocks, @graph lists opened up. */
-function jsonLd(html: string): Record<string, Json>[] {
+export function jsonLd(html: string): Record<string, Json>[] {
   const found: Record<string, Json>[] = []
   const walk = (node: Json) => {
     if (Array.isArray(node)) node.forEach(walk)
@@ -87,7 +88,7 @@ function jsonLd(html: string): Record<string, Json>[] {
   return found
 }
 
-const isType = (node: Record<string, Json>, type: string) => {
+export const isType = (node: Record<string, Json>, type: string) => {
   const t = node['@type']
   return t === type || (Array.isArray(t) && t.includes(type))
 }
@@ -233,4 +234,28 @@ export function fetchable(link: string): URL | null {
   if (/^\d+\.\d+\.\d+\.\d+$/.test(host) || host.startsWith('[')) return null
   if (u.port && u.port !== '80' && u.port !== '443') return null
   return u
+}
+
+/** Reads at most `max` bytes of a response as text. */
+export async function readSome(res: Response, max: number): Promise<string> {
+  const reader = res.body?.getReader()
+  if (!reader) return ''
+  const chunks: Uint8Array[] = []
+  let size = 0
+  while (size < max) {
+    const { done, value } = await reader.read()
+    if (done || !value) break
+    chunks.push(value)
+    size += value.length
+  }
+  await reader.cancel().catch(() => {})
+  const all = new Uint8Array(Math.min(size, max))
+  let at = 0
+  for (const c of chunks) {
+    const part = c.subarray(0, Math.min(c.length, all.length - at))
+    all.set(part, at)
+    at += part.length
+    if (at >= all.length) break
+  }
+  return new TextDecoder().decode(all)
 }
