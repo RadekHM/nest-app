@@ -137,6 +137,7 @@ function ChampSheet({
     const traits: ChampTraits = {
       title: draft.title,
       ...Object.fromEntries(LIST_TRAITS.map((t) => [t, draft[t]])),
+      damage: draft.damage,
       gender: draft.gender,
       release_year: draft.release_year,
       lore: draft.lore.map((l) => l.trim()).filter(Boolean),
@@ -188,20 +189,22 @@ function ChampSheet({
             ))}
           </fieldset>
         ))}
-        <fieldset className="champ-sheet__chips">
-          <legend>{TRAIT_NAMES.gender}</legend>
-          {TRAIT_VALUES.gender.map((v) => (
-            <button
-              key={v}
-              type="button"
-              className="chip squish"
-              aria-pressed={draft.gender === v}
-              onClick={() => setDraft({ ...draft, gender: v })}
-            >
-              {v}
-            </button>
-          ))}
-        </fieldset>
+        {(['damage', 'gender'] as const).map((trait) => (
+          <fieldset key={trait} className="champ-sheet__chips">
+            <legend>{TRAIT_NAMES[trait]}</legend>
+            {TRAIT_VALUES[trait].map((v) => (
+              <button
+                key={v}
+                type="button"
+                className="chip squish"
+                aria-pressed={draft[trait] === v}
+                onClick={() => setDraft({ ...draft, [trait]: v })}
+              >
+                {v}
+              </button>
+            ))}
+          </fieldset>
+        ))}
         <label className="field">
           <span>First released (year)</span>
           <input

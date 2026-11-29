@@ -28,15 +28,15 @@ describe('Daily Champ', () => {
 
   test('a guess shows its tiles: the same, some in common, nothing in common, and the year', async () => {
     const fake = open('#/m/games/champ', { champAnswer: 103 })
-    await pickChampion('ze', /Zed/)
-    const card = await screen.findByRole('list', { name: "Zed's clues" })
-    expect(within(card).getByLabelText('Region: Ionia, the same')).toHaveClass('tile--exact')
-    expect(within(card).getByLabelText('Position: Mid, Jungle, some in common')).toHaveClass('tile--partial')
+    await pickChampion('kai', /Kai'Sa/)
+    const card = await screen.findByRole('list', { name: "Kai'Sa's clues" })
+    expect(within(card).getByLabelText('Range: Ranged, the same')).toHaveClass('tile--exact')
+    expect(within(card).getByLabelText('Damage type: Mixed, some in common')).toHaveClass('tile--partial')
     expect(within(card).getByLabelText('Species: Human, not it')).toHaveClass('tile--none')
-    expect(within(card).getByLabelText('Released: 2012, not it, it came out earlier')).toBeInTheDocument()
-    expect(fake.api.champGuess).toHaveBeenCalledWith('champ-1', expect.any(String), 238)
+    expect(within(card).getByLabelText('Released: 2018, not it, it came out earlier')).toBeInTheDocument()
+    expect(fake.api.champGuess).toHaveBeenCalledWith('champ-1', expect.any(String), 145)
     // Already guessed champions drop out of the list.
-    fireEvent.change(screen.getByLabelText('Guess a champion'), { target: { value: 'ze' } })
+    fireEvent.change(screen.getByLabelText('Guess a champion'), { target: { value: 'kai' } })
     expect(await screen.findByText(/No champion by that name/)).toBeInTheDocument()
   })
 
@@ -188,7 +188,7 @@ describe('champions in Run the nest', () => {
     for (const [legend, value] of [
       ['Position', 'Mid'],
       ['Class', 'Mage'],
-      ['Region', 'Ionia'],
+      ['Damage type', 'AP'],
       ['Species', 'Human'],
       ['Range', 'Ranged'],
       ['Resource', 'Mana'],
@@ -207,7 +207,7 @@ describe('champions in Run the nest', () => {
         title: 'the Brand New',
         positions: ['Mid'],
         classes: ['Mage'],
-        regions: ['Ionia'],
+        damage: 'AP',
         species: ['Human'],
         ranges: ['Ranged'],
         resources: ['Mana'],
