@@ -43,7 +43,54 @@ export function jobFieldsOf(item: Partial<JobFields>): JobFields {
   }
 }
 
-export interface ListItem extends JobFields {
+export type Currency = 'NOK' | 'EUR' | 'USD'
+
+/** Used by Wishes only; groceries and jobs leave them empty. */
+export interface WishFields {
+  /** Whose shelf it's on, or null for Ours. */
+  wish_for: string | null
+  /** Set on a secret gift idea: who it's hidden from. Never changed by the app. */
+  secret_from: string | null
+  link: string | null
+  image_url: string | null
+  price: number | null
+  currency: Currency | null
+  /** Priority: 3 must have, 2 want, 1 nice to have. */
+  love: number | null
+  /** Order inside a priority group, smallest first. */
+  rank: number | null
+}
+
+export const NO_WISH_FIELDS: WishFields = {
+  wish_for: null,
+  secret_from: null,
+  link: null,
+  image_url: null,
+  price: null,
+  currency: null,
+  love: null,
+  rank: null,
+}
+
+/** The wish columns of an item, filled in for an older row saved on the phone. */
+export function wishFieldsOf(item: Partial<WishFields>): WishFields {
+  return {
+    wish_for: item.wish_for ?? null,
+    secret_from: item.secret_from ?? null,
+    link: item.link ?? null,
+    image_url: item.image_url ?? null,
+    // Postgres numeric can arrive as text; the phone always keeps a number.
+    price: item.price === null || item.price === undefined ? null : Number(item.price),
+    currency: item.currency ?? null,
+    love: item.love ?? null,
+    rank: item.rank ?? null,
+  }
+}
+
+/** The wish columns that can change after a wish is added. */
+export type WishPatch = Partial<Omit<WishFields, 'wish_for' | 'secret_from'>>
+
+export interface ListItem extends JobFields, WishFields {
   id: string
   list_id: string
   name: string
@@ -59,11 +106,11 @@ export interface ListItem extends JobFields {
   updated_at: string
 }
 
-export type ItemPatch = Partial<Pick<ListItem, 'name' | 'quantity' | 'got' | 'unit' | 'note' | 'section'> & JobFields>
+export type ItemPatch = Partial<Pick<ListItem, 'name' | 'quantity' | 'got' | 'unit' | 'note' | 'section'> & JobFields> & WishPatch
 
 /** A new item, or (for Undo) one put back exactly as it was. */
 export type NewItem = Pick<ListItem, 'id' | 'list_id' | 'name' | 'quantity' | 'unit' | 'note' | 'section'> &
-  Partial<Pick<ListItem, 'got' | 'added_by' | 'created_at'> & JobFields>
+  Partial<Pick<ListItem, 'got' | 'added_by' | 'created_at'> & JobFields & WishFields>
 
 export type ListOp =
   | { kind: 'add'; item: NewItem }
@@ -102,6 +149,7 @@ export function applyOp(items: ListItem[], op: ListOp, me: string | null, now = 
         settle(
           {
             ...NO_JOB_FIELDS,
+            ...NO_WISH_FIELDS,
             ...op.item,
             got: op.item.got ?? 0,
             added_by: op.item.added_by ?? me,
