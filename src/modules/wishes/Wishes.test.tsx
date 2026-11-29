@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, test } from 'vitest'
 import App from '../../App'
-import type { Profile, Rates, WishClaim } from '../../lib/api'
+import type { Occasion, Profile, Rates, WishClaim } from '../../lib/api'
 import type { ListItem } from '../../lib/live-list'
-import { claimRow, DIDEM, fakeApi, itemRow, RADEK } from '../../test/fakeApi'
+import { claimRow, DIDEM, fakeApi, itemRow, occasionRow, RADEK } from '../../test/fakeApi'
 
 const wish = (name: string, extra: Partial<ListItem> = {}) => itemRow(name, { added_by: RADEK.id, ...extra })
 
@@ -18,7 +18,7 @@ function open(
     wish('Rug', { love: 2, rank: 1, price: 100, currency: 'EUR' }),
     wish('Lamp', { love: 2, rank: 2 }),
   ],
-  opts: { claims?: WishClaim[]; me?: Profile; rates?: Rates; pages?: typeof PAGES } = {},
+  opts: { claims?: WishClaim[]; me?: Profile; rates?: Rates; pages?: typeof PAGES; occasions?: Occasion[] } = {},
 ) {
   window.location.hash = '#/m/wishlists'
   const fake = fakeApi({ loggedIn: true, enabled: ['wishlists'], items, rates: { EUR: 11.5 }, pages: PAGES, ...opts })
@@ -37,7 +37,7 @@ describe('the Ours shelf', () => {
     open()
     expect(await screen.findByText(/^3 for the home · About 13.150 kr$/)).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Ours' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Must have', 'Want'])
+    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Coming up', 'Must have', 'Want'])
     expect(within(group('Want')).getAllByLabelText(/^Number /).map((n) => n.textContent)).toEqual(['2', '3'])
   })
 
@@ -276,6 +276,91 @@ describe('my own shelf', () => {
   })
 })
 
+describe('occasions', () => {
+  /** The month and day `n` days from now. */
+  const inDays = (n: number) => {
+    const d = new Date()
+    d.setDate(d.getDate() + n)
+    return { month: d.getMonth() + 1, day: d.getDate() }
+  }
+  const birthday = () => occasionRow("Didem's birthday", { kind: 'birthday', for_person: DIDEM.id, ...inDays(12) })
+  const mine = () => occasionRow("Radek's birthday", { kind: 'birthday', for_person: RADEK.id, ...inDays(40) })
+  const herWish = () => [wish('Sofa'), wish('Bag', { wish_for: DIDEM.id, added_by: DIDEM.id })]
+
+  test('the next days are on top, soonest first, with my gifts for them', async () => {
+    open(herWish(), { occasions: [mine(), birthday()], claims: [claimRow('item-bag', { occasion_id: birthday().id, state: 'bought' })] })
+    const strip = await screen.findByRole('region', { name: 'Coming up' })
+    await waitFor(() => expect(within(strip).getAllByRole('button', { name: /birthday/ })).toHaveLength(2))
+    const days = within(strip).getAllByRole('button', { name: /birthday/ })
+    expect(days[0]).toHaveTextContent("Didem's birthdayIn 12 days1 gift ready")
+    expect(days[1]).toHaveTextContent("Radek's birthdayIn 40 days")
+  })
+
+  test('adding her birthday', async () => {
+    const { list } = open(herWish())
+    const strip = await screen.findByRole('region', { name: 'Coming up' })
+    fireEvent.click(within(strip).getByRole('button', { name: 'Add a birthday' }))
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue("Didem's birthday")
+    fireEvent.change(screen.getByRole('combobox', { name: 'Month' }), { target: { value: '2' } })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Day' }), { target: { value: '29' } })
+    expect(screen.getByText("In other years it's on 28 February.")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('button', { name: "Change Didem's birthday" })).toBeInTheDocument()
+    expect(list.occasions).toEqual([
+      expect.objectContaining({ name: "Didem's birthday", kind: 'birthday', for_person: DIDEM.id, month: 2, day: 29 }),
+    ])
+  })
+
+  test('the name follows the kind until it is typed', async () => {
+    open(herWish())
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a birthday' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mine' }))
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue("Radek's birthday")
+    fireEvent.click(screen.getByRole('button', { name: /Anniversary/ }))
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Our anniversary')
+    expect(screen.queryByRole('button', { name: 'Mine' })).not.toBeInTheDocument()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Our first date' } })
+    fireEvent.click(screen.getByRole('button', { name: /Other/ }))
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Our first date')
+  })
+
+  test('a day can be changed or removed, and asks before removing', async () => {
+    const { list } = open(herWish(), { occasions: [birthday()] })
+    fireEvent.click(await screen.findByRole('button', { name: /Didem's birthday/ }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Day' }), { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(list.occasions[0].day).toBe(1))
+    fireEvent.click(await screen.findByRole('button', { name: /Didem's birthday/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    expect(list.occasions).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Tap again to remove' }))
+    await waitFor(() => expect(list.occasions).toHaveLength(0))
+  })
+
+  test('no signal: the day is kept in the form with a message', async () => {
+    const fake = open(herWish())
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a birthday' }))
+    fake.list.offline = true
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent("That couldn't be saved.")
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue("Didem's birthday")
+  })
+
+  test('my surprise can be for her birthday, but not for mine', async () => {
+    const { list } = open(herWish(), { occasions: [birthday(), mine()], claims: [claimRow('item-bag')] })
+    await screen.findByRole('button', { name: /Didem's birthday/ })
+    shelf('Didem')
+    fireEvent.click(screen.getByRole('button', { name: 'Open Bag' }))
+    const forDay = screen.getByRole('group', { name: 'For' })
+    expect(within(forDay).getAllByRole('button').map((b) => b.textContent)).toEqual(["Didem's birthday"])
+    fireEvent.click(within(forDay).getByRole('button', { name: "Didem's birthday" }))
+    expect(await screen.findByText("Bag is for Didem's birthday")).toBeInTheDocument()
+    await waitFor(() => expect(list.claimsSent).toEqual([{ kind: 'occasion', item_id: 'item-bag', occasion_id: birthday().id }]))
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.getByText("You're getting it for Didem's birthday")).toBeInTheDocument()
+  })
+})
+
 describe('the Home card', () => {
   test('counts Ours and my surprises', async () => {
     window.location.hash = ''
@@ -287,5 +372,20 @@ describe('the Home card', () => {
     })
     render(<App api={fake.api} />)
     expect(await screen.findByText('2 for the home, 1 must have · 1 surprise on the way')).toBeInTheDocument()
+  })
+
+  test('tells me about the next day close by, with my gifts for it', async () => {
+    window.location.hash = ''
+    const soon = new Date()
+    soon.setDate(soon.getDate() + 5)
+    const fake = fakeApi({
+      loggedIn: true,
+      enabled: ['wishlists'],
+      items: [wish('Sofa'), wish('Bag', { wish_for: DIDEM.id })],
+      claims: [claimRow('item-bag', { occasion_id: 'occasion-x' })],
+      occasions: [occasionRow("Didem's birthday", { id: 'occasion-x', month: soon.getMonth() + 1, day: soon.getDate() })],
+    })
+    render(<App api={fake.api} />)
+    expect(await screen.findByText("1 for the home · Didem's birthday in 5 days, 1 gift planned")).toBeInTheDocument()
   })
 })

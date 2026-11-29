@@ -1,10 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { BirdAvatar } from '../../components/birds'
 import { TickBurst } from '../../components/TickBurst'
-import type { ClaimOp, Profile, WishClaim } from '../../lib/api'
+import type { ClaimOp, Occasion, Profile, WishClaim } from '../../lib/api'
 import type { Currency, ItemPatch, ListItem } from '../../lib/live-list'
 import { claimStepName, claimView, CLAIM_STEPS, CURRENCIES, LOVES, loveOf, nextStep, readAmount, shopName, type Love, type Shelf } from '../../lib/wishes'
-import { Hearts, LinkIcon, LockIcon, Picture } from './parts'
+import { Choice, Hearts, LinkIcon, LockIcon, Picture } from './parts'
 
 /**
  * Tap a wish to see it whole: picture, price, link, note and priority, and
@@ -15,6 +15,7 @@ export function WishSheet({
   wish,
   shelf,
   claim,
+  occasions,
   me,
   partner,
   byId,
@@ -31,6 +32,8 @@ export function WishSheet({
   wish: ListItem
   shelf: Shelf
   claim: WishClaim | undefined
+  /** Our days, the next one first, to plan a surprise for. */
+  occasions: Occasion[]
   me: string
   partner: Profile | undefined
   byId: Map<string, Profile>
@@ -234,6 +237,24 @@ export function WishSheet({
                 {bursts > 0 && <TickBurst key={bursts} />}
               </span>
             )}
+            {view.claim.state !== 'given' && occasions.length > 0 && (
+              <fieldset className="wish-sheet__for">
+                <legend>For</legend>
+                <div className="wish-chips">
+                  {occasions.map((o) => (
+                    <Choice
+                      key={o.id}
+                      on={view.claim.occasion_id === o.id}
+                      onClick={() =>
+                        onClaim({ kind: 'occasion', item_id: wish.id, occasion_id: view.claim.occasion_id === o.id ? null : o.id })
+                      }
+                    >
+                      {o.name}
+                    </Choice>
+                  ))}
+                </div>
+              </fieldset>
+            )}
             {view.claim.state !== 'given' && (
               <button type="button" className="button button--quiet" onClick={then(() => onClaim({ kind: 'drop', item_id: wish.id }))}>
                 Changed my mind
@@ -277,13 +298,5 @@ export function WishSheet({
         </div>
       </div>
     </div>
-  )
-}
-
-function Choice({ on, onClick, children }: { on: boolean; onClick?: () => void; children: ReactNode }) {
-  return (
-    <button type="button" className={`wish-chip squish${on ? ' wish-chip--on' : ''}`} aria-pressed={on} onClick={onClick}>
-      {children}
-    </button>
   )
 }

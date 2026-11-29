@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { BirdAvatar } from '../../components/birds'
-import type { ClaimOp, LinkInfo, Profile, WishClaim } from '../../lib/api'
+import type { ClaimOp, LinkInfo, Occasion, Profile, WishClaim } from '../../lib/api'
 import type { ItemPatch, ListItem } from '../../lib/live-list'
 import { useReady } from '../../lib/nest-context'
 import { readLocal, writeLocal } from '../../lib/storage'
@@ -8,6 +8,7 @@ import { useToast } from '../../lib/toast-context'
 import { useClaims } from '../../lib/useClaims'
 import { useListId } from '../../lib/useListId'
 import { useLiveList } from '../../lib/useLiveList'
+import { useOccasions } from '../../lib/useOccasions'
 import { useRates } from '../../lib/useRates'
 import {
   bottomRank,
@@ -29,8 +30,10 @@ import {
   totalText,
   type Found,
   type Love,
+  upcoming,
   type Shelf,
 } from '../../lib/wishes'
+import { ComingUp, OccasionsSheet } from './Occasions'
 import { Hearts, LinkIcon, LockIcon, Picture } from './parts'
 import { WishSheet } from './WishSheet'
 import './Wishes.css'
@@ -56,6 +59,7 @@ function WishList({ listId }: { listId: string }) {
   const newest = list.items.reduce((at, i) => (i.updated_at > at ? i.updated_at : at), '')
   const claims = useClaims(`${list.items.length}:${newest}`, () => toast("That surprise couldn't be saved. Here's the latest."))
   const rates = useRates()
+  const days = useOccasions()
   const partner = partnerOf(data.members, me)
   const byId = useMemo(() => new Map(data.members.map((m) => [m.id, m])), [data.members])
 
@@ -75,6 +79,9 @@ function WishList({ listId }: { listId: string }) {
   const [showGotIt, setShowGotIt] = useState(false)
   const [shush, setShush] = useState(false)
   const [star, setStar] = useState(0)
+  // Our days sheet: open on one occasion, or on the list (null).
+  const [ourDays, setOurDays] = useState<{ start: Occasion | null } | null>(null)
+  const occasionById = useMemo(() => new Map(days.occasions.map((o) => [o.id, o])), [days.occasions])
 
   const onShelf = list.items.filter((w) => shelfOf(w, me) === current && (current !== 'theirs' || w.wish_for === partner?.id))
   const view = splitShelf(onShelf, claims.byWish, now)
@@ -162,6 +169,10 @@ function WishList({ listId }: { listId: string }) {
       })
     }
     if (op.kind === 'drop') toast(`Let go of ${wish.name}`)
+    if (op.kind === 'occasion') {
+      const day = op.occasion_id ? occasionById.get(op.occasion_id) : undefined
+      toast(day ? `${wish.name} is for ${day.name}` : `${wish.name} isn't for a day yet`)
+    }
   }
 
   const editingWish = list.items.find((w) => w.id === editing) ?? null
@@ -174,6 +185,8 @@ function WishList({ listId }: { listId: string }) {
         <p className="screen__lead">{list.loaded ? lead(current, view.open.length, total, partner) : 'Fetching the wishes…'}</p>
         {star > 0 && <ShootingStar key={star} />}
       </header>
+
+      <ComingUp occasions={days.occasions} claims={claims.byWish.values()} me={me} today={now} onOpen={(start) => setOurDays({ start })} />
 
       <div className="wish-shelves" role="tablist" aria-label="Shelves">
         <ShelfTab on={current === 'ours'} onClick={() => pick('ours')} label="Ours">
@@ -219,6 +232,7 @@ function WishList({ listId }: { listId: string }) {
               numbered={current === 'ours'}
               numberOf={(w) => order.indexOf(w) + 1}
               claims={claims.byWish}
+              occasions={occasionById}
               me={me}
               byId={byId}
               canChange={current !== 'theirs'}
@@ -269,6 +283,8 @@ function WishList({ listId }: { listId: string }) {
           wish={editingWish}
           shelf={shelfOf(editingWish, me)}
           claim={claims.byWish.get(editingWish.id)}
+          // Not your own birthday: nobody plans a surprise for themselves.
+          occasions={upcoming(days.occasions.filter((o) => o.for_person !== me), now)}
           me={me}
           partner={partner}
           byId={byId}
@@ -284,6 +300,23 @@ function WishList({ listId }: { listId: string }) {
           onRemove={() => remove(editingWish)}
           onClaim={(op) => sendClaim(editingWish, op)}
           onClose={() => setEditing(null)}
+        />
+      )}
+      {ourDays && (
+        <OccasionsSheet
+          occasions={days.occasions}
+          start={ourDays.start}
+          me={data.me}
+          partner={partner}
+          today={now}
+          onSave={days.save}
+          onRemove={async (id) => {
+            const ok = await days.remove(id)
+            // Its surprises stay; the server lets go of the day, so fetch them again.
+            if (ok) claims.refresh()
+            return ok
+          }}
+          onClose={() => setOurDays(null)}
         />
       )}
       {shush && <ShushBird name={partner?.display_name ?? 'They'} onDone={() => setShush(false)} />}
@@ -520,6 +553,7 @@ function WishGroup({
   numbered,
   numberOf,
   claims,
+  occasions,
   me,
   byId,
   canChange,
@@ -533,6 +567,7 @@ function WishGroup({
   numbered: boolean
   numberOf: (w: ListItem) => number
   claims: ReadonlyMap<string, WishClaim>
+  occasions: ReadonlyMap<string, Occasion>
   me: string
   byId: Map<string, Profile>
   canChange: boolean
@@ -580,6 +615,7 @@ function WishGroup({
               wish={w}
               number={numbered ? numberOf(w) : null}
               claim={claims.get(w.id)}
+              occasions={occasions}
               me={me}
               byId={byId}
               canChange={canChange}
@@ -614,6 +650,7 @@ function WishCard({
   wish,
   number,
   claim,
+  occasions,
   me,
   byId,
   canChange,
@@ -626,6 +663,7 @@ function WishCard({
   wish: ListItem
   number: number | null
   claim: WishClaim | undefined
+  occasions: ReadonlyMap<string, Occasion>
   me: string
   byId: Map<string, Profile>
   canChange: boolean
@@ -640,6 +678,8 @@ function WishCard({
   const shop = wish.link ? shopName(wish.link) : null
   const claimer = claim ? byId.get(claim.claimed_by) : undefined
   const mineClaim = claim?.claimed_by === me
+  // Only your own claims carry their day: the other person's are hidden or shared.
+  const forDay = mineClaim && claim.occasion_id ? occasions.get(claim.occasion_id) : undefined
   const secret = wish.secret_from !== null
 
   return (
@@ -667,6 +707,7 @@ function WishCard({
             {claim && claim.state !== 'given' && (
               <span className="wish-card__claim">
                 {mineClaim ? (claim.state === 'bought' ? 'You bought it' : "You're getting it") : `${claimer?.display_name ?? 'Someone'} is getting it`}
+                {forDay && ` for ${forDay.name}`}
               </span>
             )}
           </span>

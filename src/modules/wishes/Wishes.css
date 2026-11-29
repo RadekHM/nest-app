@@ -718,3 +718,201 @@
     animation: none;
   }
 }
+
+/* Coming up: the next birthdays and Christmas, with your own gifts for them. */
+.coming-up {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.coming-up__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.coming-up__all {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 0.9rem;
+}
+
+.coming-up__list {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 2px 2px 6px;
+  list-style: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.coming-up__list > li {
+  flex: 0 0 auto;
+}
+
+.coming-up__day {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 8px;
+  row-gap: 1px;
+  align-items: center;
+  min-width: 150px;
+  max-width: 220px;
+  padding: 10px 14px;
+  border-radius: 20px;
+  background: var(--butter);
+  color: var(--butter-ink);
+  text-align: left;
+}
+
+.coming-up__day--birthday {
+  background: var(--peach);
+  color: var(--peach-ink);
+}
+
+.coming-up__day--anniversary {
+  background: var(--lilac);
+  color: var(--lilac-ink);
+}
+
+.coming-up__day--christmas {
+  background: var(--mint);
+  color: var(--mint-ink);
+}
+
+.coming-up__day .occasion-icon {
+  grid-row: span 3;
+}
+
+.coming-up__name {
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.coming-up__when,
+.coming-up__gifts {
+  grid-column: 2;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.coming-up__gifts {
+  opacity: 0.8;
+}
+
+/* A week or less: the icon wiggles now and then. */
+.coming-up__day--close .occasion-icon {
+  animation: coming-wiggle 3.2s ease-in-out infinite;
+}
+
+@keyframes coming-wiggle {
+  0%,
+  86%,
+  100% {
+    transform: rotate(0);
+  }
+  90% {
+    transform: rotate(-14deg);
+  }
+  95% {
+    transform: rotate(12deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coming-up__day--close .occasion-icon {
+    animation: none;
+  }
+}
+
+/* Our days sheet */
+.occasion-sheet__title {
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+.occasion-sheet__lead {
+  margin: 0;
+  color: var(--ink-soft);
+  font-weight: 700;
+}
+
+.occasion-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.occasion-list__row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 14px;
+  border-radius: 18px;
+  background: var(--surface-soft);
+  text-align: left;
+}
+
+.occasion-list__row .occasion-icon {
+  grid-row: span 2;
+  color: var(--accent);
+}
+
+.occasion-list__name {
+  font-weight: 800;
+}
+
+.occasion-list__when {
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.occasion-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.occasion-form fieldset,
+.wish-sheet__for {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.occasion-form__date {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 10px;
+}
+
+.occasion-form__error {
+  margin: 0;
+  color: var(--danger);
+  font-weight: 800;
+}
+
+.wish-sheet__for legend {
+  margin-bottom: 6px;
+  font-weight: 800;
+}
+
+.wish-sheet__for .wish-chip {
+  min-height: 36px;
+  background: var(--surface);
+}
+
+.wish-sheet__for .wish-chip--on {
+  background: var(--lilac-ink);
+}

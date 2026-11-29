@@ -22,7 +22,7 @@ export function applyClaimOp(claims: WishClaim[], op: ClaimOp, me: string, now =
   switch (op.kind) {
     case 'claim':
       if (current) return claims
-      return [...claims, { item_id: op.item_id, claimed_by: me, state: 'claimed', was_secret: false, given_at: null, created_at: now }]
+      return [...claims, { item_id: op.item_id, claimed_by: me, state: 'claimed', was_secret: false, given_at: null, created_at: now, occasion_id: null }]
     case 'state':
       return current ? [...others, { ...current, state: op.state }] : claims
     case 'drop':
@@ -31,6 +31,8 @@ export function applyClaimOp(claims: WishClaim[], op: ClaimOp, me: string, now =
       return current ? [...others, { ...current, state: 'given', given_at: now }] : claims
     case 'ungive':
       return current ? [...others, { ...current, state: 'bought', given_at: null }] : claims
+    case 'occasion':
+      return current ? [...others, { ...current, occasion_id: op.occasion_id }] : claims
   }
 }
 

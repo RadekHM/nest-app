@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import type { WishClaim } from './api'
+import type { Occasion, WishClaim } from './api'
 import { NO_WISH_FIELDS } from './live-list'
 import {
   bottomRank,
@@ -21,6 +21,14 @@ import {
   totalOf,
   totalText,
   wishesBlurb,
+  daysUntil,
+  whenText,
+  upcoming,
+  suggestedName,
+  giftsFor,
+  giftsText,
+  soonText,
+  daysInMonth,
 } from './wishes'
 
 const ME = 'u-radek'
@@ -33,6 +41,7 @@ const claim = (item_id: string, extra: Partial<WishClaim> = {}): WishClaim => ({
   was_secret: false,
   given_at: null,
   created_at: '2026-11-28T10:00:00Z',
+  occasion_id: null,
   ...extra,
 })
 
@@ -306,5 +315,90 @@ describe('the Home card', () => {
     [{ ours: 0, mustHave: 0, surprises: 2 }, 'Nothing wished for · 2 surprises on the way'],
   ])('%o', (counts, text) => {
     expect(wishesBlurb(counts)).toBe(text)
+  })
+})
+
+describe('occasions', () => {
+  // 29 November 2026, in the afternoon.
+  const today = new Date(2026, 10, 29, 15, 30)
+  const day = (month: number, d: number, extra: Partial<Occasion> = {}): Occasion => ({
+    id: `o-${month}-${d}`,
+    name: `Day ${d}/${month}`,
+    kind: 'other',
+    for_person: null,
+    month,
+    day: d,
+    ...extra,
+  })
+
+  test.each([
+    [11, 29, 0, 'today'],
+    [11, 30, 1, 'tomorrow'],
+    [12, 24, 25, 'in 25 days'],
+    [1, 27, 59, 'in 59 days'],
+    [1, 28, 60, 'on 28 January'],
+    [11, 28, 364, 'on 28 November'],
+  ])('%i/%i comes in %i days: %s', (month, d, days, text) => {
+    expect(daysUntil(day(month, d), today)).toBe(days)
+    expect(whenText(day(month, d), today)).toBe(text)
+  })
+
+  test('29 February falls on the 28th in other years', () => {
+    // 2027 isn't a leap year; 2028 is.
+    expect(daysUntil(day(2, 29), today)).toBe(daysUntil(day(2, 28), today))
+    expect(daysUntil(day(2, 29), new Date(2027, 2, 1))).toBe(365)
+    expect(daysUntil(day(2, 29), new Date(2028, 1, 1))).toBe(28)
+  })
+
+  test('counts whole days across the clock change', () => {
+    expect(daysUntil(day(4, 1), new Date(2027, 2, 1, 23, 59))).toBe(31)
+  })
+
+  test('the soonest comes first', () => {
+    const list = [day(3, 14), day(12, 24), day(11, 29)]
+    expect(upcoming(list, today).map((o) => o.id)).toEqual(['o-11-29', 'o-12-24', 'o-3-14'])
+  })
+
+  test('months have their real number of days', () => {
+    expect([2, 4, 12].map(daysInMonth)).toEqual([29, 30, 31])
+  })
+
+  test('a name to start from', () => {
+    expect(suggestedName('birthday', { display_name: 'Didem' })).toBe("Didem's birthday")
+    expect(suggestedName('anniversary', undefined)).toBe('Our anniversary')
+    expect(suggestedName('other', undefined)).toBe('')
+  })
+
+  test('only my own gifts for a day are counted, and not the given ones', () => {
+    const claims = [
+      claim('a', { occasion_id: 'x' }),
+      claim('b', { occasion_id: 'x', state: 'bought' }),
+      claim('c', { occasion_id: 'x', state: 'given' }),
+      claim('d', { occasion_id: 'x', claimed_by: HER }),
+      claim('e', { occasion_id: 'y' }),
+    ]
+    expect(giftsFor('x', claims, ME)).toEqual({ planned: 2, ready: 1 })
+  })
+
+  test.each([
+    [0, 0, null],
+    [1, 1, '1 gift ready'],
+    [2, 0, '2 gifts planned'],
+    [3, 1, '3 gifts planned, 1 ready'],
+  ])('%i planned, %i ready: %s', (planned, ready, text) => {
+    expect(giftsText({ planned, ready })).toBe(text)
+  })
+
+  test('the Home card tells the giver about the next day close by', () => {
+    const christmas = day(12, 24, { id: 'xmas', name: 'Christmas', kind: 'christmas' })
+    const claims = [claim('a', { occasion_id: 'xmas', state: 'bought' })]
+    expect(soonText([christmas, day(3, 14)], claims, ME, today)).toBe('Christmas in 25 days, 1 gift ready')
+    // On the other phone the day is the same, but nothing about the gift.
+    expect(soonText([christmas], claims, HER, today)).toBe('Christmas in 25 days')
+    // Further off than a month: nothing.
+    expect(soonText([christmas], claims, ME, new Date(2026, 9, 1))).toBeNull()
+    expect(wishesBlurb({ ours: 2, mustHave: 0, surprises: 1, soon: 'Christmas in 25 days, 1 gift ready' })).toBe(
+      '2 for the home · Christmas in 25 days, 1 gift ready',
+    )
   })
 })
