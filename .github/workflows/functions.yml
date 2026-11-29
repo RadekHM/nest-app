@@ -42,4 +42,5 @@ jobs:
 
       - name: Deploy read-link
         # --use-api bundles on Supabase's side, so no Docker is needed here.
-        run: npx --yes supabase@3.4.0 functions deploy read-link --project-ref "$PROJECT_REF" --use-api
+        # --yes answers the CLI's "deploy?" question, which it can't ask here.
+        run: npx --yes supabase@3.4.0 functions deploy read-link --remote="$PROJECT_REF" --use-api --yes
