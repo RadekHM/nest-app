@@ -1,6 +1,7 @@
 // @vitest-environment node
 //
-// What Groceries and Games put in the notification queue, and for whom.
+// What Groceries, Games, Wishes and Recipes put in the notification queue,
+// and for whom.
 // The queue's own rules are tested in notifications.test.ts.
 import { PGlite } from '@electric-sql/pglite'
 import { beforeAll, beforeEach, describe, expect, test } from 'vitest'
@@ -13,6 +14,7 @@ let db: PGlite
 let as: ReturnType<typeof actAs>
 let home: string
 let groceries: string
+let wishes: string
 
 const asRadek = <T>(fn: () => Promise<T>) => as(RADEK, null, fn)
 const asDidem = <T>(fn: () => Promise<T>) => as(DIDEM, null, fn)
@@ -79,7 +81,8 @@ beforeAll(async () => {
   )
   home = (await db.query<{ id: string }>(`select id from public.households`)).rows[0].id
   groceries = (await db.query<{ id: string }>(`select id from public.lists where kind = 'groceries'`)).rows[0].id
-  await db.query(`update public.household_modules set enabled = true where module_key in ('groceries', 'games')`)
+  wishes = (await db.query<{ id: string }>(`select id from public.lists where kind = 'wishes'`)).rows[0].id
+  await db.query(`update public.household_modules set enabled = true where module_key in ('groceries', 'games', 'wishlists', 'recipes')`)
 })
 
 beforeEach(async () => {
@@ -90,6 +93,9 @@ beforeEach(async () => {
     delete from public.shopping_trips;
     delete from public.list_items;
     delete from public.game_rounds;
+    delete from public.occasions;
+    delete from public.recipes;
+    update public.household_modules set enabled = true where module_key = 'wishlists';
     update public.game_switches set enabled = true;
   `)
 })
@@ -279,5 +285,119 @@ describe('Games', () => {
     await play(r, RADEK, 3, 10)
     await db.exec('delete from public.notification_events')
     expect(await take('2026-12-02 22:00')).toEqual([])
+  })
+})
+
+describe('Wishes', () => {
+  const wish = (name: string, who: typeof asRadek, extra: { wish_for?: string | null; secret_from?: string | null; love?: number } = {}) =>
+    who(() =>
+      db.query<{ id: string }>(
+        `insert into public.list_items (list_id, name, quantity, wish_for, secret_from, love) values ($1, $2, 1, $3, $4, $5) returning id`,
+        [wishes, name, extra.wish_for ?? null, extra.secret_from ?? null, extra.love ?? null],
+      ),
+    ).then((r) => r.rows[0].id)
+  const day = (name: string, kind: string, forPerson: string | null, month: number, d: number) =>
+    asRadek(() =>
+      db.query<{ id: string }>(
+        `insert into public.occasions (name, kind, for_person, month, day) values ($1, $2, $3, $4, $5) returning id`,
+        [name, kind, forPerson, month, d],
+      ),
+    ).then((r) => r.rows[0].id)
+  const claim = (item: string, who: typeof asRadek, occasion: string | null = null) =>
+    who(() => db.query(`insert into public.wish_claims (item_id, occasion_id) values ($1, $2)`, [item, occasion]))
+
+  test('a wish on your own shelf or on Ours goes in the evening summary for the other person', async () => {
+    await wish('Bag', asDidem, { wish_for: DIDEM, love: 3 })
+    await wish('Robot vacuum', asRadek)
+    expect(await waiting()).toMatchObject([
+      { recipient: RADEK, actor: DIDEM, kind: 'added', mode: 'summary', data: { name: 'Bag', love: 3 } },
+      { recipient: DIDEM, actor: RADEK, kind: 'ours', mode: 'summary', data: { name: 'Robot vacuum' } },
+    ])
+  })
+
+  test('a secret gift idea tells nobody', async () => {
+    await wish('Necklace', asRadek, { wish_for: DIDEM, secret_from: DIDEM })
+    expect(await waiting()).toEqual([])
+  })
+
+  test("the evening before someone's birthday: the others hear about their wishes and their own surprises", async () => {
+    await day("Didem's birthday", 'birthday', DIDEM, 12, 3)
+    const bag = await wish('Bag', asDidem, { wish_for: DIDEM, love: 3 })
+    await wish('Scarf', asDidem, { wish_for: DIDEM })
+    await wish('Necklace', asRadek, { wish_for: DIDEM, secret_from: DIDEM })
+    await claim(bag, asRadek)
+    await db.exec('delete from public.notification_events')
+
+    const evening = await take('2026-12-02 22:00')
+    expect(evening).toMatchObject([
+      {
+        recipient: RADEK,
+        push_kind: 'evening',
+        events: [{ kind: 'tomorrow', data: { occasion: "Didem's birthday", people: [{ name: 'Didem', wishes: 2, must: 1 }], surprises: 1 } }],
+      },
+    ])
+    // Not a word to Didem about her own day, and nothing at all about the necklace.
+    expect(JSON.stringify(evening)).not.toContain('Necklace')
+
+    const morning = await take('2026-12-03 09:00')
+    expect(Object.fromEntries(morning.map((p) => [p.recipient, [p.push_kind, p.events[0].data]]))).toEqual({
+      [RADEK]: ['at', { occasion: "Didem's birthday", occasion_kind: 'birthday', mine: false }],
+      [DIDEM]: ['at', { occasion: "Didem's birthday", occasion_kind: 'birthday', mine: true }],
+    })
+  })
+
+  test('the evening before a shared day: each hears about the other, surprises only to the giver', async () => {
+    const xmas = await day('Christmas', 'christmas', null, 12, 24)
+    const book = await wish('Book', asRadek, { wish_for: RADEK })
+    await wish('Bag', asDidem, { wish_for: DIDEM, love: 3 })
+    await claim(book, asDidem, xmas)
+    await db.exec('delete from public.notification_events')
+
+    const pushes = await take('2026-12-23 22:00')
+    const byWho = Object.fromEntries(pushes.map((p) => [p.recipient, p.events.find((e) => e.kind === 'tomorrow')?.data]))
+    expect(byWho).toEqual({
+      [RADEK]: { occasion: 'Christmas', people: [{ name: 'Didem', wishes: 1, must: 1 }], surprises: 0 },
+      [DIDEM]: { occasion: 'Christmas', people: [{ name: 'Radek', wishes: 1, must: 0 }], surprises: 1 },
+    })
+  })
+
+  test('nothing about special days while Wishes is switched off', async () => {
+    await day('Christmas', 'christmas', null, 12, 24)
+    await db.query(`update public.household_modules set enabled = false where module_key = 'wishlists'`)
+    expect(await take('2026-12-23 22:00')).toEqual([])
+    expect(await take('2026-12-24 09:00')).toEqual([])
+  })
+
+  test('29 February falls on the 28th in other years', async () => {
+    const on = async (date: string) =>
+      (await db.query<{ ok: boolean }>(`select public.occasion_falls_on(2::smallint, 29::smallint, $1::date) as ok`, [date])).rows[0].ok
+    expect(await on('2027-02-28')).toBe(true)
+    expect(await on('2028-02-28')).toBe(false)
+    expect(await on('2028-02-29')).toBe(true)
+  })
+})
+
+describe('Recipes', () => {
+  const recipe = (title: string, who: typeof asRadek) =>
+    who(() => db.query<{ id: string }>(`insert into public.recipes (title) values ($1) returning id`, [title])).then((r) => r.rows[0].id)
+
+  test('a new recipe goes in the evening summary for the others', async () => {
+    await recipe('Lahmacun', asDidem)
+    expect(await waiting()).toMatchObject([{ recipient: RADEK, actor: DIDEM, kind: 'added', mode: 'summary', data: { title: 'Lahmacun' } }])
+  })
+
+  test('a heart or a cooked meal tells the one who added the recipe, never yourself', async () => {
+    const r = await recipe('Menemen', asDidem)
+    await db.exec('delete from public.notification_events')
+    await asDidem(() => db.query(`insert into public.recipe_hearts (recipe_id) values ($1)`, [r]))
+    await asDidem(() => db.query(`insert into public.recipe_cooked (recipe_id) values ($1)`, [r]))
+    expect(await waiting()).toEqual([])
+
+    await asRadek(() => db.query(`insert into public.recipe_hearts (recipe_id) values ($1)`, [r]))
+    await asRadek(() => db.query(`insert into public.recipe_cooked (recipe_id) values ($1)`, [r]))
+    expect(await waiting()).toMatchObject([
+      { recipient: DIDEM, actor: RADEK, kind: 'hearted', data: { title: 'Menemen' } },
+      { recipient: DIDEM, actor: RADEK, kind: 'cooked', data: { title: 'Menemen' } },
+    ])
   })
 })

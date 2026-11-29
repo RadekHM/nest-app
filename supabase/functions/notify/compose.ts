@@ -193,7 +193,93 @@ const games: Composer = (kind, events) => {
   }
 }
 
-const COMPOSERS: Record<string, Composer> = { todos, groceries, games }
+// ---------------------------------------------------------------------------
+// Wishes (never a surprise to the person it's for: the database sees to who
+// gets what, so these only word it)
+// ---------------------------------------------------------------------------
+
+interface WishPerson {
+  name: string
+  wishes: number
+  must: number
+}
+
+const wishlists: Composer = (kind, events) => {
+  const things = [...new Set(events.map((e) => text(e.data.name)).filter(Boolean))]
+  const n = things.length
+  switch (kind) {
+    case 'added': {
+      const must = events.filter((e) => Number(e.data.love) === 3).length
+      const mustText = must ? ` (${must} must ${plural(must, 'have', 'haves')})` : ''
+      return n === 1
+        ? { title: 'New wish', line: `${who(events)} added a wish${mustText}: ${things[0]}` }
+        : { title: 'New wishes', line: `${who(events)} added ${n} wishes${mustText}: ${names(things)}` }
+    }
+    case 'ours':
+      return { title: 'Ours', line: `${who(events)} added to Ours: ${names(things)}` }
+    case 'tomorrow': {
+      const lines = events.map((e) => {
+        const people = Array.isArray(e.data.people) ? (e.data.people as WishPerson[]) : []
+        const parts = [`${text(e.data.occasion) || 'A special day'} is tomorrow.`]
+        for (const p of people) {
+          const wishes = Number(p.wishes) || 0
+          const must = Number(p.must) || 0
+          if (!wishes) parts.push(`${p.name} hasn't wished for anything yet.`)
+          else parts.push(`${p.name} has ${wishes} ${plural(wishes, 'wish', 'wishes')}${must ? `, ${must} must ${plural(must, 'have', 'haves')}` : ''}.`)
+        }
+        const surprises = Number(e.data.surprises) || 0
+        if (surprises) parts.push(`${surprises} ${plural(surprises, 'surprise')} still to buy.`)
+        return parts.join(' ')
+      })
+      return { title: 'Tomorrow', line: lines.join('\n') }
+    }
+    case 'today': {
+      const lines = events.map((e) => {
+        const name = text(e.data.occasion) || 'A special day'
+        switch (e.data.occasion_kind) {
+          case 'birthday':
+            return e.data.mine === true ? 'Happy birthday!' : `It's ${name} today.`
+          case 'christmas':
+            return `Merry ${name}!`
+          case 'anniversary':
+            return 'Happy anniversary!'
+          default:
+            return `Today: ${name}`
+        }
+      })
+      const title = events.length === 1 ? text(events[0].data.occasion) || 'Nest' : 'Today'
+      return { title, line: lines.join('\n') }
+    }
+    default:
+      return null
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Recipes
+// ---------------------------------------------------------------------------
+
+const recipes: Composer = (kind, events) => {
+  const titles = [...new Set(events.map((e) => text(e.data.title)).filter(Boolean))]
+  const n = titles.length
+  if (!n) return null
+  switch (kind) {
+    case 'added':
+      return n === 1
+        ? { title: 'New recipe', line: `${who(events)} added a recipe: ${titles[0]}` }
+        : { title: 'New recipes', line: `${who(events)} added ${n} recipes: ${names(titles)}` }
+    case 'hearted':
+      return n === 1
+        ? { title: 'Recipes', line: `${who(events)} loved your ${titles[0]}` }
+        : { title: 'Recipes', line: `${who(events)} loved ${n} of your recipes: ${names(titles)}` }
+    case 'cooked':
+      return { title: 'Recipes', line: `${who(events)} cooked your ${names(titles)}` }
+    default:
+      return null
+  }
+}
+
+const COMPOSERS: Record<string, Composer> = { todos, groceries, games, wishlists, recipes }
 
 const MODULE_NAMES: Record<string, string> = {
   todos: 'To-dos',

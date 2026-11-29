@@ -98,6 +98,11 @@ export const MODULES: ModuleDef[] = [
     blurb: 'Our recipe book',
     Blurb: RecipesBlurb,
     Screen: Recipes,
+    notifications: [
+      { kind: 'recipes.added', label: 'A new recipe', level: 'summary' },
+      { kind: 'recipes.hearted', label: 'Someone loved your recipe', level: 'summary' },
+      { kind: 'recipes.cooked', label: 'Someone cooked your recipe', level: 'summary' },
+    ],
     tint: 'var(--butter)',
     ink: 'var(--butter-ink)',
     icon: svg(
@@ -137,6 +142,12 @@ export const MODULES: ModuleDef[] = [
     blurb: 'Gift ideas and dreams',
     Blurb: WishesBlurb,
     Screen: Wishes,
+    notifications: [
+      { kind: 'wishlists.added', label: 'A new wish on their shelf', level: 'summary' },
+      { kind: 'wishlists.ours', label: 'A new wish for Ours', level: 'summary' },
+      { kind: 'wishlists.tomorrow', label: 'A special day tomorrow', level: 'summary' },
+      { kind: 'wishlists.today', label: 'The day itself, at 09:00', level: 'at' },
+    ],
     tint: 'var(--lilac)',
     ink: 'var(--lilac-ink)',
     icon: svg('currentColor', <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z" />),
