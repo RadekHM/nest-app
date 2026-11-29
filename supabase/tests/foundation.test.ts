@@ -6,6 +6,7 @@
 import { PGlite } from '@electric-sql/pglite'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { actAs, migrate } from './standin'
+import { BIRDS } from '../../src/lib/birds'
 
 const RADEK = '00000000-0000-0000-0000-00000000000a'
 const DIDEM = '00000000-0000-0000-0000-00000000000b'
@@ -77,6 +78,15 @@ describe('profiles', () => {
     await asDidem(() => db.query(`update public.profiles set display_name = 'Didi', avatar = 'robin' where id = $1`, [DIDEM]))
     const { rows } = await db.query(`select display_name, avatar from public.profiles where id = $1`, [DIDEM])
     expect(rows).toEqual([{ display_name: 'Didi', avatar: 'robin' }])
+  })
+
+  test('every bird in the app is allowed, and nothing else', async () => {
+    for (const bird of BIRDS) {
+      await asDidem(() => db.query(`update public.profiles set avatar = $2 where id = $1`, [DIDEM, bird]))
+    }
+    await expect(
+      asDidem(() => db.query(`update public.profiles set avatar = 'dragon' where id = $1`, [DIDEM])),
+    ).rejects.toThrow(/profiles_avatar_check/)
   })
 
   test("you cannot change someone else's profile", async () => {

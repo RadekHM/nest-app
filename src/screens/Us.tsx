@@ -11,11 +11,14 @@ export function Us({ go }: { go: (to: Route) => void }) {
   const toast = useToast()
   const { me, members, household } = data
   const [hops, setHops] = useState(0)
+  const [birdsOpen, setBirdsOpen] = useState(false)
 
   const pickBird = (bird: Bird) => {
     if (bird === me.avatar) return
     setHops((h) => h + 1)
     updateMe({ avatar: bird }).catch(() => toast("That didn't save. Try again in a moment."))
+    // Let the new bird hop once before the drawer closes.
+    window.setTimeout(() => setBirdsOpen(false), 600)
   }
 
   return (
@@ -55,22 +58,38 @@ export function Us({ go }: { go: (to: Route) => void }) {
       )}
 
       <section className="panel">
-        <h2 className="panel__label">Pick your bird</h2>
-        <div className="us-birds" role="radiogroup" aria-label="Your bird">
-          {BIRDS.map((bird) => (
-            <button
-              key={bird}
-              type="button"
-              role="radio"
-              aria-checked={bird === me.avatar}
-              className={bird === me.avatar ? 'us-birds__one us-birds__one--on' : 'us-birds__one'}
-              onClick={() => pickBird(bird)}
-            >
-              <BirdAvatar bird={bird} size={56} decorative />
-              <span>{BIRD_NAMES[bird]}</span>
-            </button>
-          ))}
-        </div>
+        <button
+          type="button"
+          className="us-drawer squish"
+          aria-expanded={birdsOpen}
+          aria-controls="us-birds"
+          aria-label={`Your bird: ${BIRD_NAMES[me.avatar] ?? BIRD_NAMES.sparrow}`}
+          onClick={() => setBirdsOpen((open) => !open)}
+        >
+          <BirdAvatar bird={me.avatar} size={44} decorative />
+          <span className="us-drawer__text">
+            <strong>Your bird</strong>
+            <span>{BIRD_NAMES[me.avatar] ?? BIRD_NAMES.sparrow}</span>
+          </span>
+          <span className="us-drawer__hint">{birdsOpen ? 'Done' : 'Change'}</span>
+        </button>
+        {birdsOpen && (
+          <div id="us-birds" className="us-birds" role="radiogroup" aria-label="Pick your bird">
+            {BIRDS.map((bird) => (
+              <button
+                key={bird}
+                type="button"
+                role="radio"
+                aria-checked={bird === me.avatar}
+                className={bird === me.avatar ? 'us-birds__one us-birds__one--on' : 'us-birds__one'}
+                onClick={() => pickBird(bird)}
+              >
+                <BirdAvatar bird={bird} size={56} decorative />
+                <span>{BIRD_NAMES[bird]}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </section>
 
       <SaveText

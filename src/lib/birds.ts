@@ -1,4 +1,20 @@
-export const BIRDS = ['sparrow', 'robin', 'owl', 'bluetit', 'duck', 'kingfisher'] as const
+export const BIRDS = [
+  'sparrow',
+  'robin',
+  'owl',
+  'bluetit',
+  'duck',
+  'kingfisher',
+  'crow',
+  'swan',
+  'penguin',
+  'puffin',
+  'flamingo',
+  'chick',
+  'lovebird',
+  'hen',
+  'peacock',
+] as const
 export type Bird = (typeof BIRDS)[number]
 
 export const BIRD_NAMES: Record<Bird, string> = {
@@ -8,4 +24,13 @@ export const BIRD_NAMES: Record<Bird, string> = {
   bluetit: 'Blue tit',
   duck: 'Duckling',
   kingfisher: 'Kingfisher',
+  crow: 'Crow',
+  swan: 'Swan',
+  penguin: 'Penguin',
+  puffin: 'Puffin',
+  flamingo: 'Flamingo',
+  chick: 'Chick',
+  lovebird: 'Lovebird',
+  hen: 'Hen',
+  peacock: 'Peacock',
 }

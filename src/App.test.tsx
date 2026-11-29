@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import App from './App'
 import { USERNAME_KEY } from './screens/Login'
@@ -141,15 +141,20 @@ describe('us', () => {
   const openUs = async (api: ReturnType<typeof fakeApi>['api']) => {
     render(<App api={api} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Us' }))
-    await screen.findByRole('radiogroup', { name: 'Your bird' })
+    await screen.findByLabelText('Your name')
   }
 
-  test('pick a bird', async () => {
+  test('pick a bird from the drawer', async () => {
     const { api } = fakeApi({ loggedIn: true })
     await openUs(api)
-    fireEvent.click(screen.getByRole('radio', { name: 'Owl' }))
-    expect(api.updateMe).toHaveBeenCalledWith('u-radek', { avatar: 'owl' })
-    expect(screen.getByRole('radio', { name: 'Owl' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.queryByRole('radiogroup', { name: 'Pick your bird' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Your bird: Sparrow' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Swan' }))
+    expect(api.updateMe).toHaveBeenCalledWith('u-radek', { avatar: 'swan' })
+    expect(screen.getByRole('radio', { name: 'Swan' })).toHaveAttribute('aria-checked', 'true')
+    // The drawer closes by itself after the little hop.
+    await waitFor(() => expect(screen.queryByRole('radiogroup', { name: 'Pick your bird' })).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Your bird: Swan' })).toBeInTheDocument()
   })
 
   test('rename yourself', async () => {
