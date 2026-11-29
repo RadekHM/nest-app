@@ -712,3 +712,258 @@
     transform: translateY(-24px);
   }
 }
+
+/* ------------------------------------------------------------------------ */
+/* New recipe: write it, or import it from a photo or a link                 */
+/* ------------------------------------------------------------------------ */
+
+.new-sheet {
+  gap: 10px;
+}
+
+.new-sheet__title {
+  margin: 0 0 4px;
+  font-size: 1.5rem;
+  font-weight: 900;
+}
+
+.new-sheet__choice {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding: 16px 18px;
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  color: var(--accent);
+  text-align: left;
+}
+
+.new-sheet__choice span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--ink);
+}
+
+.new-sheet__choice strong {
+  font-size: 1.1rem;
+  font-weight: 900;
+}
+
+.new-sheet__choice small {
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.import {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.import__photos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import__photos li {
+  position: relative;
+  aspect-ratio: 3 / 4;
+}
+
+.import__photos img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: var(--radius-m);
+  box-shadow: var(--shadow);
+  animation: pop-in 0.35s var(--spring) both;
+}
+
+.import__remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(35, 48, 42, 0.7);
+  color: #fff;
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+.import__add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  border: 2.5px dashed var(--accent);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  color: var(--accent);
+  font-weight: 800;
+  text-align: center;
+}
+
+.import__add:disabled {
+  opacity: 0.45;
+}
+
+.import__trouble {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: var(--radius-m);
+  background: var(--peach);
+  color: var(--peach-ink);
+  font-weight: 700;
+}
+
+.import__read {
+  align-self: stretch;
+}
+
+.import__found {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import__pick {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border-radius: var(--radius-l);
+  background: var(--surface);
+}
+
+.import__pick input {
+  width: 24px;
+  height: 24px;
+  accent-color: var(--accent);
+}
+
+.import__pick span {
+  display: flex;
+  flex-direction: column;
+}
+
+.import__pick small,
+.import-note span {
+  color: var(--ink-soft);
+}
+
+.import__waiting {
+  background: var(--butter);
+  color: var(--butter-ink);
+}
+
+.import-note {
+  gap: 8px;
+  background: var(--butter);
+}
+
+.import-note strong {
+  color: var(--butter-ink);
+}
+
+.import-note__unsure {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-note__unsure li {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  font-weight: 700;
+  text-decoration: underline dotted var(--butter-ink);
+}
+
+/* The bird in reading glasses */
+.reading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 32px 0;
+  text-align: center;
+}
+
+.reading small {
+  color: var(--ink-soft);
+}
+
+.reading__words {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  animation: rise 0.4s var(--ease-out) both;
+}
+
+.reading__bird {
+  transform-origin: 80px 80px;
+  animation: reading-nod 2.4s ease-in-out infinite;
+}
+
+.reading__eye {
+  animation: reading-scan 1.2s ease-in-out infinite alternate;
+}
+
+.reading__line {
+  animation: reading-lines 2.4s ease-in-out infinite;
+}
+
+@keyframes reading-nod {
+  0%,
+  100% {
+    transform: rotate(-4deg) translateY(0);
+  }
+  50% {
+    transform: rotate(4deg) translateY(3px);
+  }
+}
+
+@keyframes reading-scan {
+  from {
+    transform: translateX(-2px);
+  }
+  to {
+    transform: translateX(2px);
+  }
+}
+
+@keyframes reading-lines {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reading__bird,
+  .reading__eye,
+  .reading__line {
+    animation: none;
+  }
+}

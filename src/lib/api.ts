@@ -5,6 +5,7 @@ import type { Bird } from './birds'
 import type { Section } from './groceries'
 import { SendError, type Currency, type ListItem, type ListOp } from './live-list'
 import type { Book, BookOp, Cooked, Heart, Recipe } from './recipe-book'
+import type { ImportRequest, ImportResult } from './recipe-import'
 import { supabase } from './supabase'
 
 export const EMAIL_DOMAIN = 'nest.home'
@@ -476,6 +477,23 @@ export const api = {
   /** Asks the Edge Function to fetch today's rates if the ones we have are old. Best effort. */
   async refreshRates(): Promise<void> {
     await supabase.functions.invoke('read-link', { body: { action: 'rates' } })
+  },
+
+  /**
+   * Whether the recipe import function has its Claude key, so photo import
+   * can say "not set up" before anyone tries. Null without signal.
+   */
+  async recipeImportReady(): Promise<boolean | null> {
+    const { data, error } = await supabase.functions.invoke('import-recipe', { body: { action: 'status' } })
+    if (error || !data) return null
+    return (data as { ready?: boolean }).ready === true
+  },
+
+  /** Reads recipes from notebook photos or a recipe link, for checking in the edit screen. */
+  async importRecipe(request: ImportRequest): Promise<ImportResult> {
+    const { data, error } = await supabase.functions.invoke('import-recipe', { body: request })
+    if (error || !data) return { ok: false, reason: 'offline' }
+    return data as ImportResult
   },
 
   /** How many kroner a euro and a dollar are, as last fetched from Norges Bank. */
