@@ -6,6 +6,7 @@ import { useReady } from '../lib/nest-context'
 import type { Route } from '../lib/route'
 import { lastSeen } from '../lib/time'
 import { useToast } from '../lib/toast-context'
+import { GamesAdmin } from '../modules/games/GamesAdmin'
 import { MODULES } from '../modules/registry'
 import { SaveText } from './Us'
 import './Admin.css'
@@ -38,6 +39,7 @@ export function Admin({ go }: { go: (to: Route) => void }) {
       </div>
       <HouseholdName />
       <Modules />
+      {data.modules.some((m) => m.module_key === 'games') && <GamesAdmin />}
       <People />
       <Devices />
     </main>

@@ -74,7 +74,7 @@ test('greetings follow the time of day', () => {
 })
 
 test('the registry matches the modules the database creates', () => {
-  expect(MODULES.map((m) => m.key)).toEqual(['groceries', 'recipes', 'todos', 'wishlists', 'finances'])
+  expect(MODULES.map((m) => m.key)).toEqual(['groceries', 'recipes', 'todos', 'wishlists', 'finances', 'games'])
 })
 
 test('last seen reads naturally', async () => {

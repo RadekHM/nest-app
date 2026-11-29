@@ -2,6 +2,20 @@
 // talk to the database directly and tests can swap this file for a fake.
 import type { PostgrestError, Session } from '@supabase/supabase-js'
 import type { Bird } from './birds'
+import { readStrokes, type Stroke } from './doodle'
+import type {
+  DoodleGuess,
+  DoodleGuessResult,
+  DoodleStats,
+  DoodleToday,
+  GameKey,
+  GameSwitch,
+  Level,
+  OurWord,
+  ResetCounts,
+  ResetWhich,
+  SketchbookPage,
+} from './games'
 import type { Section } from './groceries'
 import { SendError, type Currency, type ListItem, type ListOp } from './live-list'
 import type { Book, BookOp, Cooked, Heart, Recipe } from './recipe-book'
@@ -141,6 +155,14 @@ export interface BookHandlers {
   onUnheart: (row: Heart) => void
   onCooked: (row: Cooked) => void
   onUncooked: (id: string) => void
+  /** True once live updates are flowing, false when the connection drops. */
+  onStatus: (live: boolean) => void
+}
+
+export interface GameHandlers {
+  /** A Doodle round changed: sent, guessed, made for today. */
+  onRound: () => void
+  onGuess: (guess: DoodleGuess) => void
   /** True once live updates are flowing, false when the connection drops. */
   onStatus: (live: boolean) => void
 }
@@ -501,6 +523,154 @@ export const api = {
     const { data, error } = await supabase.from('exchange_rates').select('currency, nok')
     if (error) throw error
     return Object.fromEntries((data as { currency: Currency; nok: number | string }[]).map((r) => [r.currency, Number(r.nok)]))
+  },
+
+  // ---- Games
+
+  /** Which games are switched on, inside the Games module. */
+  async gameSwitches(): Promise<GameSwitch[]> {
+    const { data, error } = await supabase.from('game_switches').select('game, enabled')
+    if (error) throw error
+    return data as GameSwitch[]
+  },
+
+  /** Admin only (the database checks). */
+  async setGameSwitch(game: GameKey, enabled: boolean): Promise<void> {
+    const { error } = await supabase.from('game_switches').update({ enabled }).eq('game', game)
+    if (error) throw error
+  },
+
+  /**
+   * Today's Doodle as I may see it. The first look of the day makes the
+   * round, and counts the days since the last look for the streak.
+   */
+  async doodleToday(): Promise<DoodleToday> {
+    const { data, error } = await supabase.rpc('doodle_today')
+    if (error) throw error
+    return data as DoodleToday
+  },
+
+  async doodlePick(round: string, choice: number): Promise<void> {
+    const { error } = await supabase.rpc('doodle_pick', { round, choice })
+    if (error) throw sendError(error)
+  },
+
+  async doodleSend(round: string, strokes: Stroke[]): Promise<void> {
+    const { error } = await supabase.rpc('doodle_send', { round, strokes })
+    if (error) throw sendError(error)
+  },
+
+  /**
+   * One guess. Sending the same `guessId` again (after a lost connection)
+   * gives back the first answer: the database counts it once.
+   */
+  async doodleGuess(round: string, guessId: string, guess: string): Promise<DoodleGuessResult> {
+    const { data, error } = await supabase.rpc('doodle_guess', { round, guess_id: guessId, guess })
+    if (error) throw sendError(error)
+    return data as DoodleGuessResult
+  },
+
+  async doodleGuesses(round: string): Promise<DoodleGuess[]> {
+    const { data, error } = await supabase
+      .from('game_guesses')
+      .select('id, round_id, player, guess, correct, created_at')
+      .eq('round_id', round)
+      .order('created_at')
+    if (error) throw error
+    return data as DoodleGuess[]
+  },
+
+  /** A sent drawing. Empty until it's sent. */
+  async doodleDrawing(round: string): Promise<Stroke[]> {
+    const { data, error } = await supabase.from('doodle_drawings').select('strokes').eq('round_id', round).maybeSingle()
+    if (error) throw error
+    return readStrokes((data as { strokes?: unknown } | null)?.strokes)
+  },
+
+  /** Finished rounds with a drawing, newest first, with their words. */
+  async sketchbook(): Promise<SketchbookPage[]> {
+    const { data: rounds, error } = await supabase
+      .from('game_rounds')
+      .select('id, day, drawer, state, points')
+      .eq('game', 'doodle')
+      .in('state', ['won', 'lost', 'missed'])
+      .not('sent_at', 'is', null)
+      .order('day', { ascending: false })
+      .limit(120)
+    if (error) throw error
+    const ids = (rounds as { id: string }[]).map((r) => r.id)
+    if (!ids.length) return []
+    const [secrets, drawings] = await Promise.all([
+      supabase.from('doodle_secrets').select('round_id, word, level').in('round_id', ids),
+      supabase.from('doodle_drawings').select('round_id, strokes').in('round_id', ids),
+    ])
+    if (secrets.error) throw secrets.error
+    if (drawings.error) throw drawings.error
+    const words = new Map((secrets.data as { round_id: string; word: string | null; level: Level | null }[]).map((s) => [s.round_id, s]))
+    const strokes = new Map((drawings.data as { round_id: string; strokes: unknown }[]).map((d) => [d.round_id, d.strokes]))
+    return (rounds as { id: string; day: string; drawer: string | null; state: SketchbookPage['state']; points: number | null }[]).map(
+      (r) => ({
+        round_id: r.id,
+        day: r.day,
+        drawer: r.drawer,
+        state: r.state,
+        points: r.points,
+        word: words.get(r.id)?.word ?? null,
+        level: words.get(r.id)?.level ?? null,
+        strokes: readStrokes(strokes.get(r.id)),
+      }),
+    )
+  },
+
+  async doodleStats(): Promise<DoodleStats> {
+    const { data, error } = await supabase.rpc('doodle_stats')
+    if (error) throw error
+    return data as DoodleStats
+  },
+
+  /** Live changes to rounds and guesses. Realtime checks the security rules first. */
+  subscribeGames(handlers: GameHandlers): () => void {
+    const channel = supabase.channel('games')
+    channel
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'game_rounds' }, () => handlers.onRound())
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'game_guesses' }, (payload) =>
+        handlers.onGuess(payload.new as DoodleGuess),
+      )
+      .subscribe((status) => handlers.onStatus(status === 'SUBSCRIBED'))
+    return () => void supabase.removeChannel(channel)
+  },
+
+  async ourWords(): Promise<OurWord[]> {
+    const { data, error } = await supabase.from('our_words').select('id, word, level').order('created_at')
+    if (error) throw error
+    return data as OurWord[]
+  },
+
+  /** Resolves to false when we already have that word. */
+  async addOurWord(word: string, level: Level): Promise<boolean> {
+    const { error } = await supabase.from('our_words').insert({ word, level })
+    if (error?.code === '23505') return false
+    if (error) throw error
+    return true
+  },
+
+  async removeOurWord(id: string): Promise<void> {
+    const { error } = await supabase.from('our_words').delete().eq('id', id)
+    if (error) throw error
+  },
+
+  /** Admin only: what a reset would delete. */
+  async gamesResetPreview(which: ResetWhich): Promise<ResetCounts> {
+    const { data, error } = await supabase.rpc('games_reset_preview', { which })
+    if (error) throw error
+    return data as ResetCounts
+  },
+
+  /** Admin only, and can't be undone. Answers with what was deleted. */
+  async gamesReset(which: ResetWhich): Promise<ResetCounts> {
+    const { data, error } = await supabase.rpc('games_reset', { which })
+    if (error) throw error
+    return data as ResetCounts
   },
 
   // ---- Recipes
