@@ -27,10 +27,10 @@ export interface NotificationKind {
   label: string
   /**
    * now: right away; bundled: joined with others after a few quiet minutes;
-   * summary: in the 22:00 push; morning: in the 10:00 push (so it's only on
-   * or off).
+   * summary: in the 22:00 push; morning: in the 10:00 push; at: at its own
+   * time (morning and at are only on or off).
    */
-  level: 'now' | 'bundled' | 'summary' | 'morning'
+  level: 'now' | 'bundled' | 'summary' | 'morning' | 'at'
 }
 
 export interface ModuleDef {
@@ -76,6 +76,11 @@ export const MODULES: ModuleDef[] = [
     blurb: 'What we need from the shop',
     Blurb: GroceriesBlurb,
     Screen: Groceries,
+    notifications: [
+      { kind: 'groceries.done', label: 'Someone is done shopping', level: 'bundled' },
+      { kind: 'groceries.while_shopping', label: 'Things added while you shop', level: 'now' },
+      { kind: 'groceries.added', label: 'Things added to a list', level: 'bundled' },
+    ],
     tint: 'var(--mint)',
     ink: 'var(--mint-ink)',
     icon: svg(
@@ -156,6 +161,14 @@ export const MODULES: ModuleDef[] = [
     blurb: 'Little games for the two of us',
     Blurb: GamesBlurb,
     Screen: Games,
+    notifications: [
+      { kind: 'games.drawing', label: 'A drawing for you to guess', level: 'bundled' },
+      { kind: 'games.guessed', label: 'Your drawing was guessed', level: 'bundled' },
+      { kind: 'games.champ_solved', label: 'Daily Champ solved before you', level: 'bundled' },
+      { kind: 'games.today', label: "Today's games, at 10:00", level: 'morning' },
+      { kind: 'games.reminder', label: 'Doodle not done yet, at 21:00', level: 'at' },
+      { kind: 'games.champ_result', label: 'Who won Daily Champ', level: 'summary' },
+    ],
     tint: 'var(--butter)',
     ink: 'var(--butter-ink)',
     icon: svg(

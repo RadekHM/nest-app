@@ -96,10 +96,80 @@ describe('To-dos', () => {
   })
 })
 
+describe('Groceries', () => {
+  const g = (kind: string, data: Record<string, unknown>, actor = 'Didem'): QueuedEvent => ({ module: 'groceries', kind, actor, data })
+
+  test('things added while you shop', () => {
+    const msg = compose(push([g('while_shopping', { name: 'Oat milk' }), g('while_shopping', { name: 'Lemons' })]), TODAY)
+    expect(msg).toMatchObject({ title: 'While you shop', body: 'Didem added Oat milk and Lemons', url: '#/m/groceries' })
+  })
+
+  test('things gathered over 10 minutes, one line per list', () => {
+    const msg = compose(
+      push([
+        g('added', { name: 'Eggs', list: 'Groceries' }),
+        g('added', { name: 'Feta', list: 'Groceries' }),
+        g('added', { name: 'Screws', list: 'Hardware' }),
+      ]),
+      TODAY,
+    )
+    expect(msg).toMatchObject({
+      title: 'Shopping lists',
+      body: 'Didem added 2 things to Groceries: Eggs and Feta\nDidem added 1 thing to Hardware: Screws',
+    })
+  })
+
+  test('a list is cleared', () => {
+    const done = g('done', { list: 'Groceries', found: 12, missing: ['Feta', 'Dill'], missing_count: 2 }, 'Radek')
+    expect(compose(push([done]), TODAY)).toMatchObject({
+      title: 'Shopping done',
+      body: 'Radek is done shopping: 12 things in the basket, 2 not found (Feta and Dill)',
+    })
+    const all = g('done', { list: 'Hardware', found: 1, missing: [], missing_count: 0 }, 'Radek')
+    expect(compose(push([all]), TODAY)?.body).toBe('Radek finished Hardware: 1 thing in the basket, everything found')
+  })
+})
+
+describe('Games', () => {
+  const g = (kind: string, data: Record<string, unknown> = {}, actor: string | null = 'Didem'): QueuedEvent => ({
+    module: 'games',
+    kind,
+    actor,
+    data,
+  })
+
+  test('your move', () => {
+    expect(compose(push([g('drawing')]), TODAY)?.body).toBe('Didem drew something for you. Can you guess it?')
+    expect(compose(push([g('guessed', { won: true, tries: 3 })]), TODAY)?.body).toBe('Didem guessed your drawing in 3 tries')
+    expect(compose(push([g('guessed', { won: true, tries: 1 })]), TODAY)?.body).toBe('Didem guessed your drawing in 1 try')
+    expect(compose(push([g('guessed', { won: false, tries: 10 })]), TODAY)?.body).toBe('Didem ran out of guesses on your drawing')
+    expect(compose(push([g('champ_solved', { guesses: 4 })]), TODAY)?.body).toBe(
+      "Didem found today's champion in 4 guesses. Your turn!",
+    )
+  })
+
+  test('the morning line and the 21:00 reminder', () => {
+    expect(compose(push([g('today', { draw: true, champ: true }, null)], 'morning'), TODAY)?.body).toBe(
+      'Your turn to draw in Doodle today. A new champion is up.',
+    )
+    expect(compose(push([g('today', { draw: false, champ: false }, null)], 'morning'), TODAY)).toBeNull()
+    expect(compose(push([g('reminder', { move: 'guess', streak: true }, null)], 'at'), TODAY)).toMatchObject({
+      title: 'Doodle',
+      body: "Today's drawing is waiting for your guess. Finish before midnight to keep your streak.",
+    })
+  })
+
+  test('who won Daily Champ', () => {
+    const r = (result: string) => g('champ_result', { result, mine: 3, theirs: 5, other: 'Didem' }, null)
+    expect(compose(push([r('won')], 'evening'), TODAY)?.body).toBe('Daily Champ: you won today (3 vs 5 guesses)')
+    expect(compose(push([r('lost')], 'evening'), TODAY)?.body).toBe('Daily Champ: Didem won today (3 vs 5 guesses)')
+  })
+})
+
 describe('anything else', () => {
   test('a module without its own words still says something', () => {
-    const e = { module: 'groceries', kind: 'added', actor: 'Didem', data: {} }
-    expect(compose(push([e, e]), TODAY)).toMatchObject({ title: 'Groceries', body: '2 updates in Groceries', url: '#/m/groceries' })
+    const e = { module: 'finances', kind: 'spent', actor: 'Didem', data: {} }
+    expect(compose(push([e, e]), TODAY)).toMatchObject({ title: 'Money', body: '2 updates in Money', url: '#/m/finances' })
   })
 
   test('nothing to say means no push', () => {
@@ -108,7 +178,7 @@ describe('anything else', () => {
   })
 
   test('two modules in one summary open Home', () => {
-    const msg = compose(push([job('Bins', 'added'), { module: 'games', kind: 'x', actor: null, data: {} }], 'evening'), TODAY)
+    const msg = compose(push([job('Bins', 'added'), { module: 'finances', kind: 'x', actor: null, data: {} }], 'evening'), TODAY)
     expect(msg?.url).toBe('#/')
   })
 
