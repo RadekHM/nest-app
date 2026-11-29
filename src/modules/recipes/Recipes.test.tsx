@@ -478,7 +478,7 @@ describe('importing recipes', () => {
 
   test('says plainly when it can’t', async () => {
     open('#/m/recipes/import/photo', undefined, { importReady: false })
-    expect(await screen.findByText(/Reading photos isn't set up yet/)).toBeInTheDocument()
+    expect(await screen.findByText(/Reading photos is still being worked on/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Take or choose a photo/ })).toBeDisabled()
     cleanup()
 
