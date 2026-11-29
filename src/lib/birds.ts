@@ -43,4 +43,13 @@ export const BIRD_COLOURS: Record<Bird, string> = {
   bluetit: '#3c7db5',
   duck: '#d99a22',
   kingfisher: '#2b8fa3',
+  crow: '#3b3f45',
+  swan: '#6f9cc4',
+  penguin: '#2c3e50',
+  puffin: '#e0782f',
+  flamingo: '#d9607f',
+  chick: '#d4a20f',
+  lovebird: '#4f9e55',
+  hen: '#c8323f',
+  peacock: '#3a55a4',
 }

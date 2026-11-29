@@ -3,6 +3,7 @@ import { enabledModules } from './lib/modules'
 import { useReady } from './lib/nest-context'
 import { useRoute } from './lib/route'
 import { useToast } from './lib/toast-context'
+import { usePushSync } from './lib/usePushSync'
 import { Admin } from './screens/Admin'
 import { All } from './screens/All'
 import { Home } from './screens/Home'
@@ -11,9 +12,10 @@ import { Us } from './screens/Us'
 
 /** The logged-in app: the current screen plus the bottom bar. */
 export function Shell() {
-  const { data } = useReady()
+  const { data, api } = useReady()
   const toast = useToast()
   const [route, go] = useRoute()
+  usePushSync(api, data.me.id)
   const on = enabledModules(data.modules)
   const pins = data.me.pinned_modules.map((key) => on.find((m) => m.key === key)).filter((m) => m !== undefined)
 

@@ -3,7 +3,11 @@ name: Deploy Edge Functions
 # Puts the read-link Edge Function (Wishes: shop pages and exchange rates) and
 # the import-recipe one (Recipes: photos and links) live on Supabase when
 # either changes on main. They share read-link/parse.ts, so both go out
-# together. The admin function is managed separately and isn't touched here.
+# together. It also deploys notify (push notifications). The admin function
+# is managed separately and isn't touched here.
+#
+# notify needs the VAPID_* secrets, which the "Set up push keys" workflow
+# (push-keys.yml) creates once. Until then it says notifications aren't set up.
 #
 # import-recipe also needs the ANTHROPIC_API_KEY secret, set in the Supabase
 # dashboard (Edge Functions, then Secrets). Until then it says "not set up"
@@ -15,7 +19,11 @@ name: Deploy Edge Functions
 on:
   push:
     branches: [main]
-    paths: ['supabase/functions/read-link/**', 'supabase/functions/import-recipe/**', '.github/workflows/functions.yml']
+    paths:
+      - 'supabase/functions/read-link/**'
+      - 'supabase/functions/import-recipe/**'
+      - 'supabase/functions/notify/**'
+      - '.github/workflows/functions.yml'
   workflow_dispatch:
 
 permissions:
@@ -52,3 +60,6 @@ jobs:
 
       - name: Deploy import-recipe
         run: npx --yes supabase@3.4.0 functions deploy import-recipe --remote="$PROJECT_REF" --use-api --yes
+
+      - name: Deploy notify
+        run: npx --yes supabase@3.4.0 functions deploy notify --remote="$PROJECT_REF" --use-api --yes

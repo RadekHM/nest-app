@@ -33,6 +33,7 @@ import type { Section } from './groceries'
 import { SendError, type Currency, type ListItem, type ListOp } from './live-list'
 import type { Book, BookOp, Cooked, Heart, Recipe } from './recipe-book'
 import type { ImportRequest, ImportResult } from './recipe-import'
+import type { NotifyLevel, PushDevice } from './push'
 import { supabase } from './supabase'
 
 export const EMAIL_DOMAIN = 'nest.home'
@@ -892,6 +893,51 @@ export const api = {
   },
 
   /** Calls the `admin` Edge Function. Resolves to an error message, or null. */
+  /** The public half of the push key, or null until push is set up. */
+  async pushKey(): Promise<string | null> {
+    const { data, error } = await supabase.functions.invoke('notify', { body: { action: 'key' } })
+    if (error) return null
+    return (data as { key?: string } | null)?.key ?? null
+  },
+
+  /** Turns notifications on for the device in your hand (this login). */
+  async savePushSubscription(sub: PushDevice, userAgent: string): Promise<void> {
+    const { error } = await supabase.rpc('save_push_subscription', {
+      p_endpoint: sub.endpoint,
+      p_p256dh: sub.p256dh,
+      p_auth: sub.auth,
+      p_user_agent: userAgent.slice(0, 400),
+    })
+    if (error) throw error
+  },
+
+  async removePushSubscription(endpoint: string): Promise<void> {
+    const { error } = await supabase.from('push_subscriptions').delete().eq('endpoint', endpoint)
+    if (error) throw error
+  },
+
+  /** Sends a test notification to this device. Returns a problem, or null. */
+  async sendTestPush(endpoint: string): Promise<string | null> {
+    const { data, error } = await supabase.functions.invoke('notify', { body: { action: 'test', endpoint } })
+    if (error) return 'The test could not be sent. Try again in a moment.'
+    const sent = (data as { sent?: number } | null)?.sent ?? 0
+    return sent > 0 ? null : "This phone isn't set up for notifications yet."
+  },
+
+  /** Your notification choices: scope ("groceries") to level. Missing means on. */
+  async notificationPrefs(): Promise<Record<string, NotifyLevel>> {
+    const { data, error } = await supabase.from('notification_prefs').select('scope, level')
+    if (error) throw error
+    return Object.fromEntries((data ?? []).map((r: { scope: string; level: NotifyLevel }) => [r.scope, r.level]))
+  },
+
+  async setNotificationPref(scope: string, level: NotifyLevel): Promise<void> {
+    const { error } = await supabase
+      .from('notification_prefs')
+      .upsert({ scope, level, updated_at: new Date().toISOString() }, { onConflict: 'user_id,scope' })
+    if (error) throw error
+  },
+
   async admin(body: AdminAction): Promise<string | null> {
     const { error } = await supabase.functions.invoke('admin', { body })
     if (!error) return null

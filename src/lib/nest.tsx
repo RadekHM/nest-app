@@ -4,6 +4,7 @@ import type { Session } from '@supabase/supabase-js'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api as realApi, sessionIdOf, type Api, type Profile } from './api'
 import { NestContext, type NestContextValue, type NestState, type ProfilePatch } from './nest-context'
+import { forgetThisDevice } from './usePushSync'
 
 type Loaded = { userId: string; attempt: number; state: NestState }
 
@@ -57,7 +58,10 @@ export function NestProvider({ api = realApi, children }: { api?: Api; children:
   }, [])
 
   const signIn = useCallback((u: string, p: string) => api.signIn(u, p), [api])
-  const signOut = useCallback(() => api.signOut(), [api])
+  const signOut = useCallback(async () => {
+    await forgetThisDevice(api, userId)
+    await api.signOut()
+  }, [api, userId])
   const changePassword = useCallback((p: string) => api.changePassword(p), [api])
   const retry = useCallback(() => setAttempt((a) => a + 1), [])
 
