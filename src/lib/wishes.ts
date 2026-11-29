@@ -2,7 +2,7 @@
 // to test: reading a price, a currency and a link out of what someone typed,
 // sorting a shelf by priority and drag order, the Ours total in kroner, the
 // steps of a surprise, and the Home card's words.
-import type { ClaimState, Rates, WishClaim } from './api'
+import type { ClaimState, Profile, Rates, WishClaim } from './api'
 import type { Currency, ListItem, WishFields } from './live-list'
 
 export const CURRENCIES: Currency[] = ['NOK', 'EUR', 'USD']
@@ -251,6 +251,11 @@ export function totalText(total: Total): string | null {
 // ---------------------------------------------------------------------------
 
 export type Shelf = 'ours' | 'mine' | 'theirs'
+
+/** The other person in the nest, whose shelf you can see. */
+export function partnerOf(members: Profile[], me: string): Profile | undefined {
+  return members.find((m) => m.id !== me && !m.disabled)
+}
 
 export function shelfOf(wish: Pick<WishFields, 'wish_for'>, me: string): Shelf {
   return wish.wish_for === null ? 'ours' : wish.wish_for === me ? 'mine' : 'theirs'
