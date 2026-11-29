@@ -2,7 +2,7 @@
 // Supabase. It records calls and lets a test log someone in or out.
 import type { Session } from '@supabase/supabase-js'
 import { vi } from 'vitest'
-import type { AdminAction, Api, BookHandlers, ClaimOp, DeviceRow, LinkInfo, LiveHandlers, MemoryRow, NestData, Profile, Rates, WishClaim } from '../lib/api'
+import type { AdminAction, Api, BookHandlers, ClaimOp, DeviceRow, LinkInfo, LiveHandlers, MemoryRow, NestData, Occasion, Profile, Rates, WishClaim } from '../lib/api'
 import { applyOp, NO_JOB_FIELDS, NO_WISH_FIELDS, SendError, type ListItem, type ListOp } from '../lib/live-list'
 import { applyClaimOp } from '../lib/useClaims'
 import { applyBookOp, NEW_RECIPE, type Book, type BookOp, type Recipe } from '../lib/recipe-book'
@@ -50,6 +50,7 @@ interface Options {
   items?: ListItem[]
   book?: Partial<Book>
   claims?: WishClaim[]
+  occasions?: Occasion[]
   rates?: Rates
   /** What reading a link finds, by link. */
   pages?: Record<string, LinkInfo>
@@ -88,6 +89,20 @@ export function claimRow(itemId: string, extra: Partial<WishClaim> = {}): WishCl
     was_secret: false,
     given_at: null,
     created_at: '2026-11-28T10:00:00Z',
+    occasion_id: null,
+    ...extra,
+  }
+}
+
+/** An occasion as the server would send it. */
+export function occasionRow(name: string, extra: Partial<Occasion> = {}): Occasion {
+  return {
+    id: `occasion-${name.toLowerCase().replace(/\W+/g, '-')}`,
+    name,
+    kind: 'other',
+    for_person: null,
+    month: 1,
+    day: 1,
     ...extra,
   }
 }
@@ -148,6 +163,7 @@ export function fakeApi(opts: Options = {}) {
     skipped: [] as string[],
     claims: (opts.claims ?? []).map((c) => ({ ...c })),
     claimsSent: [] as ClaimOp[],
+    occasions: (opts.occasions ?? []).map((o) => ({ ...o })),
     rates: { ...(opts.rates ?? {}) } as Rates,
   }
 
@@ -235,6 +251,21 @@ export function fakeApi(opts: Options = {}) {
       if (op.kind === 'give' || op.kind === 'ungive') {
         list.items = applyOp(list.items, { kind: 'change', id: op.item_id, patch: { got: op.kind === 'give' ? 1 : 0 } }, me.id)
       }
+    }),
+    occasions: vi.fn(async () => {
+      if (list.offline) throw new Error('offline')
+      return list.occasions.map((o) => ({ ...o }))
+    }),
+    saveOccasion: vi.fn(async (o: Omit<Occasion, 'id'> & { id?: string }) => {
+      if (list.offline) throw new Error('offline')
+      const saved = { ...o, id: o.id ?? `occasion-${list.occasions.length + 1}` } as Occasion
+      list.occasions = [...list.occasions.filter((x) => x.id !== saved.id), saved]
+      return { ...saved }
+    }),
+    removeOccasion: vi.fn(async (id: string) => {
+      if (list.offline) throw new Error('offline')
+      list.occasions = list.occasions.filter((o) => o.id !== id)
+      list.claims = list.claims.map((c) => (c.occasion_id === id ? { ...c, occasion_id: null } : c))
     }),
     exchangeRates: vi.fn(async () => ({ ...list.rates })),
     refreshRates: vi.fn(async () => {}),

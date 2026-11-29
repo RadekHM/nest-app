@@ -82,6 +82,8 @@ export interface WishClaim {
   was_secret: boolean
   given_at: string | null
   created_at: string
+  /** The occasion the giver is getting it for, if they said. */
+  occasion_id: string | null
 }
 
 export type ClaimOp =
@@ -90,6 +92,22 @@ export type ClaimOp =
   | { kind: 'drop'; item_id: string }
   | { kind: 'give'; item_id: string }
   | { kind: 'ungive'; item_id: string }
+  | { kind: 'occasion'; item_id: string; occasion_id: string | null }
+
+export type OccasionKind = 'birthday' | 'anniversary' | 'christmas' | 'other'
+
+/** A day that comes back every year: a birthday, our anniversary, Christmas. */
+export interface Occasion {
+  id: string
+  name: string
+  kind: OccasionKind
+  /** Whose day it is. Empty for one that's ours, like the anniversary. */
+  for_person: string | null
+  month: number
+  day: number
+}
+
+export type OccasionDraft = Omit<Occasion, 'id'>
 
 /** What the read-link function found on a shop page. Any of it can be missing. */
 export interface LinkInfo {
@@ -181,7 +199,8 @@ function itemFrom(row: unknown): ListItem {
     : { ...item, price: Number(item.price) }
 }
 
-const CLAIM_COLUMNS = 'item_id, claimed_by, state, was_secret, given_at, created_at'
+const CLAIM_COLUMNS = 'item_id, claimed_by, state, was_secret, given_at, created_at, occasion_id'
+const OCCASION_COLUMNS = 'id, name, kind, for_person, month, day'
 
 const RECIPE_COLUMNS =
   'id, title, yield_amount, yield_unit, minutes, ingredients, steps, notes, tags, photo_path, source, created_by, updated_by, created_at, updated_at, archived_at'
@@ -413,8 +432,34 @@ export const api = {
       case 'ungive':
         ;({ error } = await supabase.rpc('ungive_wish', { target: op.item_id }))
         break
+      case 'occasion':
+        ;({ error } = await supabase.from('wish_claims').update({ occasion_id: op.occasion_id }).eq('item_id', op.item_id))
+        break
     }
     if (error) throw sendError(error)
+  },
+
+  /** Birthdays, the anniversary and Christmas. Not secret: both of us see them all. */
+  async occasions(): Promise<Occasion[]> {
+    const { data, error } = await supabase.from('occasions').select(OCCASION_COLUMNS).order('month').order('day')
+    if (error) throw error
+    return data as Occasion[]
+  },
+
+  /** Adds an occasion, or changes one when it has an id. Answers with it as saved. */
+  async saveOccasion(occasion: OccasionDraft & { id?: string }): Promise<Occasion> {
+    const { id, ...fields } = occasion
+    const query = id
+      ? supabase.from('occasions').update(fields).eq('id', id)
+      : supabase.from('occasions').insert(fields)
+    const { data, error } = await query.select(OCCASION_COLUMNS).single()
+    if (error) throw error
+    return data as Occasion
+  },
+
+  async removeOccasion(id: string): Promise<void> {
+    const { error } = await supabase.from('occasions').delete().eq('id', id)
+    if (error) throw error
   },
 
   /**

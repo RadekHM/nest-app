@@ -1,5 +1,5 @@
 // Small pieces shared by the Wishes screen and its sheet.
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { ListItem } from '../../lib/live-list'
 import type { Love } from '../../lib/wishes'
 
@@ -36,6 +36,15 @@ export function Picture({ wish, size = 52 }: { wish: ListItem; size?: number }) 
     <span className="wish-picture wish-picture--none" style={{ width: size, height: size }} aria-hidden="true">
       <GiftIcon />
     </span>
+  )
+}
+
+/** A round chip that's on or off, like a currency or a priority. */
+export function Choice({ on, onClick, children }: { on: boolean; onClick?: () => void; children: ReactNode }) {
+  return (
+    <button type="button" className={`wish-chip squish${on ? ' wish-chip--on' : ''}`} aria-pressed={on} onClick={onClick}>
+      {children}
+    </button>
   )
 }
 

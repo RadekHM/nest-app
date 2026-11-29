@@ -1,8 +1,8 @@
 // The thinking behind Wishes, kept free of React and Supabase so it is easy
 // to test: reading a price, a currency and a link out of what someone typed,
 // sorting a shelf by priority and drag order, the Ours total in kroner, the
-// steps of a surprise, and the Home card's words.
-import type { ClaimState, Profile, Rates, WishClaim } from './api'
+// steps of a surprise, when the next birthday is, and the Home card's words.
+import type { ClaimState, Occasion, OccasionKind, Profile, Rates, WishClaim } from './api'
 import type { Currency, ListItem, WishFields } from './live-list'
 
 export const CURRENCIES: Currency[] = ['NOK', 'EUR', 'USD']
@@ -423,14 +423,111 @@ export function surprisesInProgress(
   }).length
 }
 
-/** The Home card: "5 for the home, 2 must have · 1 surprise on the way". */
-export function wishesBlurb(open: { ours: number; mustHave: number; surprises: number }): string {
+/**
+ * The Home card: "5 for the home, 2 must have · 1 surprise on the way", or,
+ * when an occasion is close, "5 for the home · Christmas in 12 days, 1 gift ready".
+ */
+export function wishesBlurb(open: { ours: number; mustHave: number; surprises: number; soon?: string | null }): string {
   const parts: string[] = []
   if (open.ours === 0) parts.push('Nothing wished for')
   else {
     parts.push(`${open.ours} for the home`)
     if (open.mustHave) parts[0] += `, ${open.mustHave} must have`
   }
-  if (open.surprises) parts.push(`${open.surprises} ${open.surprises === 1 ? 'surprise' : 'surprises'} on the way`)
+  if (open.soon) parts.push(open.soon)
+  else if (open.surprises) parts.push(`${open.surprises} ${open.surprises === 1 ? 'surprise' : 'surprises'} on the way`)
   return parts.join(' · ')
+}
+
+// ---------------------------------------------------------------------------
+// Occasions
+// ---------------------------------------------------------------------------
+
+export const OCCASION_KINDS: { kind: OccasionKind; name: string }[] = [
+  { kind: 'birthday', name: 'Birthday' },
+  { kind: 'anniversary', name: 'Anniversary' },
+  { kind: 'christmas', name: 'Christmas' },
+  { kind: 'other', name: 'Other' },
+]
+
+export const MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+]
+
+/** How many days a month can have, 29 February included. */
+export const daysInMonth = (month: number) => (month === 2 ? 29 : [4, 6, 9, 11].includes(month) ? 30 : 31)
+
+const isLeap = (year: number) => (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
+
+/** "14 March". */
+export const dayText = (o: Pick<Occasion, 'month' | 'day'>) => `${o.day} ${MONTHS[o.month - 1]}`
+
+/**
+ * How many days until it comes round again, 0 when it's today. A 29 February
+ * birthday is kept on the 28th in other years.
+ */
+export function daysUntil(o: Pick<Occasion, 'month' | 'day'>, today: Date): number {
+  const from = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())
+  const on = (year: number) => Date.UTC(year, o.month - 1, o.month === 2 && o.day === 29 && !isLeap(year) ? 28 : o.day)
+  let year = today.getFullYear()
+  if (on(year) < from) year += 1
+  return Math.round((on(year) - from) / DAY_MS)
+}
+
+/** "today", "tomorrow", "in 12 days", or, further off, "on 14 March". */
+export function whenText(o: Pick<Occasion, 'month' | 'day'>, today: Date): string {
+  const days = daysUntil(o, today)
+  if (days === 0) return 'today'
+  if (days === 1) return 'tomorrow'
+  if (days < 60) return `in ${days} days`
+  return `on ${dayText(o)}`
+}
+
+/** The occasions in the order they come, the next one first. */
+export function upcoming<T extends Pick<Occasion, 'month' | 'day' | 'name'>>(occasions: T[], today: Date): T[] {
+  return [...occasions].sort((a, b) => daysUntil(a, today) - daysUntil(b, today) || a.name.localeCompare(b.name))
+}
+
+/** What a new occasion is called until someone types a name: "Didem's birthday". */
+export function suggestedName(kind: OccasionKind, person: Pick<Profile, 'display_name'> | undefined): string {
+  if (kind === 'birthday') return person ? `${person.display_name}'s birthday` : 'Birthday'
+  if (kind === 'anniversary') return 'Our anniversary'
+  if (kind === 'christmas') return 'Christmas'
+  return ''
+}
+
+/** Your surprises planned for an occasion, and how many of them are bought. */
+export function giftsFor(occasionId: string, claims: Iterable<WishClaim>, me: string): { planned: number; ready: number } {
+  let planned = 0
+  let ready = 0
+  for (const c of claims) {
+    if (c.occasion_id !== occasionId || c.claimed_by !== me || c.state === 'given') continue
+    planned += 1
+    if (c.state === 'bought') ready += 1
+  }
+  return { planned, ready }
+}
+
+/** "1 gift ready", "2 gifts planned", "3 gifts planned, 1 ready". */
+export function giftsText({ planned, ready }: { planned: number; ready: number }): string | null {
+  if (!planned) return null
+  const gifts = `${planned} ${planned === 1 ? 'gift' : 'gifts'}`
+  if (ready === planned) return `${gifts} ready`
+  return ready ? `${gifts} planned, ${ready} ready` : `${gifts} planned`
+}
+
+/** An occasion this close shows on the Home card. */
+export const SOON_DAYS = 30
+
+/**
+ * The Home card's word on the next occasion: "Didem's birthday in 12 days,
+ * 1 gift ready". The gifts are only ever your own, so the other person's
+ * phone just says the day is coming.
+ */
+export function soonText(occasions: Occasion[], claims: Iterable<WishClaim>, me: string, today: Date): string | null {
+  const next = upcoming(occasions, today)[0]
+  if (!next || daysUntil(next, today) > SOON_DAYS) return null
+  const gifts = giftsText(giftsFor(next.id, claims, me))
+  return `${next.name} ${whenText(next, today)}${gifts ? `, ${gifts}` : ''}`
 }
