@@ -166,6 +166,58 @@ describe('Games', () => {
   })
 })
 
+describe('Wishes', () => {
+  const w = (kind: string, data: Record<string, unknown>, actor: string | null = 'Didem'): QueuedEvent => ({
+    module: 'wishlists',
+    kind,
+    actor,
+    data,
+  })
+
+  test('new wishes, with how many are must-haves', () => {
+    expect(compose(push([w('added', { name: 'Scarf', love: 2 })], 'evening'), TODAY)?.body).toBe('Didem added a wish: Scarf')
+    expect(compose(push([w('added', { name: 'Bag', love: 3 }), w('added', { name: 'Scarf', love: 2 })], 'evening'), TODAY)?.body).toBe(
+      'Didem added 2 wishes (1 must have): Bag and Scarf',
+    )
+    expect(compose(push([w('ours', { name: 'Robot vacuum' }, 'Radek')], 'evening'), TODAY)?.body).toBe('Radek added to Ours: Robot vacuum')
+  })
+
+  test('the evening before a special day', () => {
+    const tomorrow = w(
+      'tomorrow',
+      { occasion: "Didem's birthday", people: [{ name: 'Didem', wishes: 5, must: 2 }], surprises: 1 },
+      null,
+    )
+    expect(compose(push([tomorrow], 'evening'), TODAY)?.body).toBe(
+      "Didem's birthday is tomorrow. Didem has 5 wishes, 2 must haves. 1 surprise still to buy.",
+    )
+    const empty = w('tomorrow', { occasion: 'Christmas', people: [{ name: 'Radek', wishes: 0, must: 0 }], surprises: 0 }, null)
+    expect(compose(push([empty], 'evening'), TODAY)?.body).toBe("Christmas is tomorrow. Radek hasn't wished for anything yet.")
+  })
+
+  test('09:00 on the day', () => {
+    const day = (occasion: string, occasion_kind: string, mine = false) =>
+      compose(push([w('today', { occasion, occasion_kind, mine }, null)], 'at'), TODAY)
+    expect(day("Didem's birthday", 'birthday', true)).toMatchObject({ title: "Didem's birthday", body: 'Happy birthday!' })
+    expect(day("Didem's birthday", 'birthday')?.body).toBe("It's Didem's birthday today.")
+    expect(day('Christmas', 'christmas')?.body).toBe('Merry Christmas!')
+    expect(day('Our anniversary', 'anniversary')?.body).toBe('Happy anniversary!')
+    expect(day("Mum's visit", 'other')?.body).toBe("Today: Mum's visit")
+  })
+})
+
+describe('Recipes', () => {
+  const r = (kind: string, title: string, actor = 'Radek'): QueuedEvent => ({ module: 'recipes', kind, actor, data: { title } })
+
+  test('new recipes, hearts and cooking', () => {
+    expect(compose(push([r('added', 'Lahmacun', 'Didem'), r('added', 'Menemen', 'Didem')], 'evening'), TODAY)?.body).toBe(
+      'Didem added 2 recipes: Lahmacun and Menemen',
+    )
+    expect(compose(push([r('hearted', 'Lahmacun'), r('hearted', 'Lahmacun')], 'evening'), TODAY)?.body).toBe('Radek loved your Lahmacun')
+    expect(compose(push([r('cooked', 'Menemen')], 'evening'), TODAY)?.body).toBe('Radek cooked your Menemen')
+  })
+})
+
 describe('anything else', () => {
   test('a module without its own words still says something', () => {
     const e = { module: 'finances', kind: 'spent', actor: 'Didem', data: {} }
