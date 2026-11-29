@@ -10,6 +10,8 @@ import { Recipes } from './recipes/Recipes'
 import { RecipesBlurb } from './recipes/RecipesBlurb'
 import { Todos } from './todos/Todos'
 import { TodosBlurb } from './todos/TodosBlurb'
+import { Wishes } from './wishes/Wishes'
+import { WishesBlurb } from './wishes/WishesBlurb'
 
 export interface ModuleDef {
   key: string
@@ -99,6 +101,8 @@ export const MODULES: ModuleDef[] = [
     key: 'wishlists',
     name: 'Wishes',
     blurb: 'Gift ideas and dreams',
+    Blurb: WishesBlurb,
+    Screen: Wishes,
     tint: 'var(--lilac)',
     ink: 'var(--lilac-ink)',
     icon: svg('currentColor', <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z" />),
