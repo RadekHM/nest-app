@@ -14,7 +14,7 @@ name: Set up push keys
 # "replace" only if the private key may have leaked.
 #
 # Needs the SUPABASE_ACCESS_TOKEN repository secret (already used by
-# functions.yml).
+# functions.yml), with permission to read and write Edge Function secrets.
 on:
   workflow_dispatch:
     inputs:
@@ -47,7 +47,10 @@ jobs:
       - name: Stop if the keys already exist
         if: ${{ !inputs.replace }}
         run: |
-          if npx --yes supabase@3.4.0 secrets list --remote="$PROJECT_REF" | grep -q VAPID_PRIVATE_KEY; then
+          # If the list itself fails (for example the token may not read
+          # secrets), stop here instead of guessing that there are no keys.
+          list=$(npx --yes supabase@3.4.0 secrets list --remote="$PROJECT_REF")
+          if grep -q VAPID_PRIVATE_KEY <<<"$list"; then
             echo "::error::Push keys are already set up. Run again with \"replace\" ticked only if you really want new ones."
             exit 1
           fi
