@@ -25,9 +25,9 @@ function kindLevel(kind: NotificationKind, prefs: Record<string, NotifyLevel>): 
   return prefs[kind.kind] ?? (kind.level === 'summary' ? 'summary' : 'on')
 }
 
-/** The 10:00 push is a fixed time, so those kinds are only on or off. */
+/** Kinds sent at a fixed time (the 10:00 push, a 21:00 reminder) are only on or off. */
 const choicesFor = (kind: NotificationKind): NotifyLevel[] =>
-  kind.level === 'morning' ? ['on', 'off'] : ['on', 'summary', 'off']
+  kind.level === 'morning' || kind.level === 'at' ? ['on', 'off'] : ['on', 'summary', 'off']
 
 /**
  * Us → Notifications: turn them on for this device, send a test, and choose

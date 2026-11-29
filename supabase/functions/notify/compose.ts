@@ -109,7 +109,91 @@ const todos: Composer = (kind, events, today) => {
   }
 }
 
-const COMPOSERS: Record<string, Composer> = { todos }
+// ---------------------------------------------------------------------------
+// Groceries
+// ---------------------------------------------------------------------------
+
+/** "Groceries", or the list's own name, said the way a sentence needs it. */
+const listName = (e: QueuedEvent) => text(e.data.list) || 'Groceries'
+
+const groceries: Composer = (kind, events) => {
+  switch (kind) {
+    case 'while_shopping': {
+      const things = events.map((e) => text(e.data.name)).filter(Boolean)
+      return { title: 'While you shop', line: `${who(events)} added ${names(things, 4)}` }
+    }
+    case 'added': {
+      // One line per list, in the order things were added.
+      const lists = new Map<string, string[]>()
+      for (const e of events) lists.set(listName(e), [...(lists.get(listName(e)) ?? []), text(e.data.name)])
+      const lines = [...lists].map(
+        ([list, things]) => `${who(events)} added ${things.length} ${plural(things.length, 'thing')} to ${list}: ${names(things)}`,
+      )
+      return { title: lists.size === 1 ? [...lists.keys()][0] : 'Shopping lists', line: lines.join('\n') }
+    }
+    case 'done': {
+      const lines = events.map((e) => {
+        const found = Number(e.data.found) || 0
+        const missing = Array.isArray(e.data.missing) ? e.data.missing.map(text) : []
+        const missingCount = Number(e.data.missing_count) || missing.length
+        const where = listName(e) === 'Groceries' ? 'is done shopping' : `finished ${listName(e)}`
+        const basket = `${found} ${plural(found, 'thing')} in the basket`
+        const notFound = missingCount
+          ? `, ${missingCount} not found (${names(missing, 3)}${missingCount > missing.length ? ', …' : ''})`
+          : ', everything found'
+        return `${e.actor ?? 'Someone'} ${where}: ${basket}${notFound}`
+      })
+      return { title: 'Shopping done', line: lines.join('\n') }
+    }
+    default:
+      return null
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Games (never the word or the champion: a locked phone shows these)
+// ---------------------------------------------------------------------------
+
+const games: Composer = (kind, events) => {
+  const last = events[events.length - 1]
+  switch (kind) {
+    case 'drawing':
+      return { title: 'Doodle', line: `${who(events)} drew something for you. Can you guess it?` }
+    case 'guessed': {
+      if (last.data.won !== true) return { title: 'Doodle', line: `${who(events)} ran out of guesses on your drawing` }
+      const tries = Number(last.data.tries) || 1
+      return { title: 'Doodle', line: `${who(events)} guessed your drawing in ${tries} ${plural(tries, 'try', 'tries')}` }
+    }
+    case 'champ_solved': {
+      const n = Number(last.data.guesses) || 1
+      return { title: 'Daily Champ', line: `${who(events)} found today's champion in ${n} ${plural(n, 'guess', 'guesses')}. Your turn!` }
+    }
+    case 'today': {
+      const parts = []
+      if (last.data.draw === true) parts.push('Your turn to draw in Doodle today.')
+      if (last.data.champ === true) parts.push('A new champion is up.')
+      return parts.length ? { title: 'Games', line: parts.join(' ') } : null
+    }
+    case 'reminder': {
+      const move =
+        last.data.move === 'guess' ? "Today's drawing is waiting for your guess." : "Your turn to draw: today's Doodle is waiting."
+      const streak = last.data.streak === true ? ' Finish before midnight to keep your streak.' : ''
+      return { title: 'Doodle', line: `${move}${streak}` }
+    }
+    case 'champ_result': {
+      const mine = Number(last.data.mine) || 0
+      const theirs = Number(last.data.theirs) || 0
+      const score = `(${mine} vs ${theirs} ${plural(theirs, 'guess', 'guesses')})`
+      if (last.data.result === 'draw') return { title: 'Daily Champ', line: `Daily Champ: a draw today ${score}` }
+      if (last.data.result === 'won') return { title: 'Daily Champ', line: `Daily Champ: you won today ${score}` }
+      return { title: 'Daily Champ', line: `Daily Champ: ${text(last.data.other) || 'the other player'} won today ${score}` }
+    }
+    default:
+      return null
+  }
+}
+
+const COMPOSERS: Record<string, Composer> = { todos, groceries, games }
 
 const MODULE_NAMES: Record<string, string> = {
   todos: 'To-dos',
@@ -117,6 +201,7 @@ const MODULE_NAMES: Record<string, string> = {
   wishlists: 'Wishes',
   recipes: 'Recipes',
   games: 'Games',
+  finances: 'Money',
 }
 
 /** One part per module and kind, in the order they first happened. */
