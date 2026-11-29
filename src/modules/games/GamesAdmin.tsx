@@ -4,11 +4,12 @@ import { HoldButton } from '../../components/HoldButton'
 import { resetSummary, type GameKey, type ResetCounts, type ResetWhich } from '../../lib/games'
 import { useReady } from '../../lib/nest-context'
 import { useToast } from '../../lib/toast-context'
+import { ChampAdmin } from './ChampAdmin'
 import './Games.css'
 
 const GAMES: { key: GameKey; name: string; blurb: string }[] = [
   { key: 'doodle', name: 'Doodle', blurb: 'Draw and guess, a turn each day' },
-  { key: 'champ', name: 'Daily Champ', blurb: 'Coming soon' },
+  { key: 'champ', name: 'Daily Champ', blurb: 'Guess the champion of the day' },
 ]
 
 const WHICH: { key: ResetWhich; name: string }[] = [
@@ -49,6 +50,7 @@ export function GamesAdmin() {
   }
 
   return (
+    <>
     <section className="panel" aria-labelledby="admin-games">
       <h2 className="panel__label" id="admin-games">
         Games
@@ -84,6 +86,8 @@ export function GamesAdmin() {
       </div>
       {resetting && <ResetSheet which={resetting} onClose={() => setResetting(null)} />}
     </section>
+    {on?.champ && <ChampAdmin />}
+    </>
   )
 }
 

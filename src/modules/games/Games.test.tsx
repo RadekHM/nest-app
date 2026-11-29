@@ -41,7 +41,7 @@ describe('the games list', () => {
   })
 
   test('a game that’s switched off isn’t there', async () => {
-    open('#/m/games', { gamesOff: ['doodle'] })
+    open('#/m/games', { gamesOff: ['doodle', 'champ'] })
     expect(await screen.findByText('No games are switched on right now.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Doodle/ })).not.toBeInTheDocument()
   })
@@ -241,5 +241,6 @@ describe('Home', () => {
   test('the Games card says what’s waiting', async () => {
     open('#/', { me: DIDEM, doodle: { state: 'guessing', drawer: RADEK.id } })
     expect(await screen.findByText('Doodle: Radek drew something for you')).toBeInTheDocument()
+    expect(await screen.findByText("Daily Champ: Guess today's champion")).toBeInTheDocument()
   })
 })

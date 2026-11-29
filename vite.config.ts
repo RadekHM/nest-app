@@ -14,6 +14,21 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+      workbox: {
+        // Daily Champ portraits come from Riot's Data Dragon. Keep them on
+        // the phone, so they show at once and without signal.
+        runtimeCaching: [
+          {
+            urlPattern: /^https:\/\/ddragon\.leagueoflegends\.com\/cdn\/[^/]+\/img\/champion\//,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'champion-portraits',
+              expiration: { maxEntries: 400, maxAgeSeconds: 60 * 60 * 24 * 90 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+        ],
+      },
       manifest: {
         name: 'Nest',
         short_name: 'Nest',

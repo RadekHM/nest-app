@@ -9,3 +9,13 @@ export const BIRD_NAMES: Record<Bird, string> = {
   duck: 'Duckling',
   kingfisher: 'Kingfisher',
 }
+
+/** Each bird's own strong colour, for a player's side of a scoreboard. */
+export const BIRD_COLOURS: Record<Bird, string> = {
+  sparrow: '#b0703a',
+  robin: '#d0563a',
+  owl: '#7a5fb0',
+  bluetit: '#3c7db5',
+  duck: '#d99a22',
+  kingfisher: '#2b8fa3',
+}

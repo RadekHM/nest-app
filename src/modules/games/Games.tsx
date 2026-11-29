@@ -1,7 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { champMoment, type ChampToday } from '../../lib/champ'
 import { doodleMoment, streakLine, type DoodleToday, type GameKey } from '../../lib/games'
 import { useReady } from '../../lib/nest-context'
 import type { Route } from '../../lib/route'
+import { DailyChamp } from './DailyChamp'
 import { Dashboards } from './Dashboards'
 import { Doodle } from './Doodle'
 import { gamesRoute as games, partnerName } from './nav'
@@ -18,6 +20,7 @@ export function Games({ sub, go }: { sub: string[]; go: (to: Route) => void }) {
   if (page === 'doodle' && switches.doodle) return <Doodle go={go} />
   if (page === 'sketchbook' && switches.doodle) return <Sketchbook pageId={id} go={go} />
   if (page === 'words' && switches.doodle) return <OurWords go={go} />
+  if (page === 'champ' && switches.champ) return <DailyChamp go={go} />
   return <GamesHome dashboards={page === 'dashboards'} on={switches} go={go} />
 }
 
@@ -48,7 +51,7 @@ function Waiting() {
 }
 
 function GamesHome({ dashboards, on, go }: { dashboards: boolean; on: Record<GameKey, boolean>; go: (to: Route) => void }) {
-  const any = on.doodle
+  const any = on.doodle || on.champ
   return (
     <main className="screen rise games">
       <h1 className="screen__title">Games</h1>
@@ -65,7 +68,10 @@ function GamesHome({ dashboards, on, go }: { dashboards: boolean; on: Record<Gam
       ) : dashboards ? (
         <Dashboards on={on} />
       ) : (
-        <>{on.doodle && <DoodleCard go={go} />}</>
+        <>
+          {on.doodle && <DoodleCard go={go} />}
+          {on.champ && <ChampCard go={go} />}
+        </>
       )}
     </main>
   )
@@ -99,6 +105,38 @@ function DoodleCard({ go }: { go: (to: Route) => void }) {
       waiting={moment?.myTurn ?? false}
       done={moment?.done ?? false}
       onOpen={() => go(games(['doodle']))}
+    />
+  )
+}
+
+function ChampCard({ go }: { go: (to: Route) => void }) {
+  const { api, data } = useReady()
+  const [today, setToday] = useState<ChampToday | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    api.champToday().then(
+      (t) => alive && setToday(t),
+      () => alive && setFailed(true),
+    )
+    return () => {
+      alive = false
+    }
+  }, [api])
+
+  const names = Object.fromEntries(data.members.map((m) => [m.id, m.display_name]))
+  const moment = today ? champMoment(today, data.me.id, names) : null
+  return (
+    <GameCard
+      title="Daily Champ"
+      tint="var(--sky)"
+      ink="var(--sky-ink)"
+      icon={<CrownIcon />}
+      line={moment?.line ?? (failed ? 'Guess the champion of the day' : 'Looking at today…')}
+      waiting={moment?.myTurn ?? false}
+      done={moment?.done ?? false}
+      onOpen={() => go(games(['champ']))}
     />
   )
 }
@@ -148,6 +186,15 @@ function HatchedEgg() {
       <circle cx="14.5" cy="11" r="1.3" fill="#23302a" />
       <circle cx="19.5" cy="11" r="1.3" fill="#23302a" />
       <path d="M15.5 14h3l-1.5 2Z" fill="#e8873a" />
+    </svg>
+  )
+}
+
+function CrownIcon() {
+  return (
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m3 7 4.5 4L12 4l4.5 7L21 7l-2 12H5Z" />
+      <path d="M5 19h14" />
     </svg>
   )
 }
