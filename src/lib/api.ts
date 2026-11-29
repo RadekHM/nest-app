@@ -2,6 +2,19 @@
 // talk to the database directly and tests can swap this file for a fake.
 import type { PostgrestError, Session } from '@supabase/supabase-js'
 import type { Bird } from './birds'
+import {
+  DDRAGON,
+  rosterFrom,
+  type ChampGuess,
+  type ChampGuessResult,
+  type ChampPeriod,
+  type ChampStats,
+  type ChampToday,
+  type ChampTraits,
+  type Champion,
+  type HintKey,
+  type RosterEntry,
+} from './champ'
 import { readStrokes, type Stroke } from './doodle'
 import type {
   DoodleGuess,
@@ -671,6 +684,82 @@ export const api = {
     const { data, error } = await supabase.rpc('games_reset', { which })
     if (error) throw error
     return data as ResetCounts
+  },
+
+  // ---- Daily Champ
+
+  /** Today's champion duel as I may see it. The first look of the day draws the champion. */
+  async champToday(): Promise<ChampToday> {
+    const { data, error } = await supabase.rpc('champ_today')
+    if (error) throw error
+    return data as ChampToday
+  },
+
+  /** One guess, by Riot key. The same `guessId` again counts once. */
+  async champGuess(round: string, guessId: string, champKey: number): Promise<ChampGuessResult> {
+    const { data, error } = await supabase.rpc('champ_guess', { round, guess_id: guessId, champ_key: champKey })
+    if (error) throw sendError(error)
+    return data as ChampGuessResult
+  },
+
+  /** My guesses, and the other's once I've found it (the database decides). */
+  async champGuesses(round: string): Promise<ChampGuess[]> {
+    const { data, error } = await supabase
+      .from('game_guesses')
+      .select('id, player, correct, result, created_at')
+      .eq('round_id', round)
+      .order('created_at')
+    if (error) throw error
+    return data as ChampGuess[]
+  },
+
+  async champHint(round: string, which: HintKey): Promise<string> {
+    const { data, error } = await supabase.rpc('champ_hint', { round, which })
+    if (error) throw sendError(error)
+    return data as string
+  },
+
+  /** The whole roster, ready or not, by name. */
+  async champions(): Promise<Champion[]> {
+    const { data, error } = await supabase.from('champions').select('*').order('name')
+    if (error) throw error
+    return data as Champion[]
+  },
+
+  async champStats(period: ChampPeriod): Promise<ChampStats> {
+    const { data, error } = await supabase.rpc('champ_stats', { period })
+    if (error) throw error
+    return data as ChampStats
+  },
+
+  /** Admin only (the database checks). */
+  async champSave(key: number, traits: ChampTraits): Promise<Champion> {
+    const { data, error } = await supabase.rpc('champ_save', { champ_key: key, traits })
+    if (error) throw sendError(error)
+    return data as Champion
+  },
+
+  /** Riot's newest Data Dragon version. */
+  async ddragonVersion(): Promise<string> {
+    const res = await fetch(`${DDRAGON}/api/versions.json`)
+    if (!res.ok) throw new Error(`Data Dragon answered ${res.status}`)
+    const versions = (await res.json()) as unknown
+    if (!Array.isArray(versions) || typeof versions[0] !== 'string') throw new Error('No Data Dragon version')
+    return versions[0]
+  },
+
+  /** Riot's champion list for a version. */
+  async ddragonRoster(version: string): Promise<RosterEntry[]> {
+    const res = await fetch(`${DDRAGON}/cdn/${version}/data/en_US/champion.json`)
+    if (!res.ok) throw new Error(`Data Dragon answered ${res.status}`)
+    return rosterFrom(await res.json())
+  },
+
+  /** Sends Riot's roster to the database, which only moves forward. */
+  async champRosterSync(version: string, roster: RosterEntry[]): Promise<{ version: string; added: number }> {
+    const { data, error } = await supabase.rpc('champ_roster_sync', { version, roster })
+    if (error) throw error
+    return data as { version: string; added: number }
   },
 
   // ---- Recipes

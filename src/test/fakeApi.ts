@@ -8,6 +8,19 @@ import { applyClaimOp } from '../lib/useClaims'
 import { applyBookOp, NEW_RECIPE, type Book, type BookOp, type Recipe } from '../lib/recipe-book'
 import type { ImportRequest, ImportResult } from '../lib/recipe-import'
 import type { Stroke } from '../lib/doodle'
+import type {
+  ChampGuess,
+  ChampGuessResult,
+  ChampPeriod,
+  ChampStats,
+  ChampToday,
+  ChampTraits,
+  Champion,
+  HintKey,
+  Match,
+  RosterEntry,
+  Tile,
+} from '../lib/champ'
 import {
   MAX_WRONG,
   NO_STATS,
@@ -83,6 +96,82 @@ interface Options {
   doodleStats?: DoodleStats
   ourWords?: OurWord[]
   resetCounts?: ResetCounts
+  /** Daily Champ: today as the server would send it, the answer's key, and the roster. */
+  champ?: Partial<ChampToday>
+  champAnswer?: number
+  champions?: Champion[]
+  champGuesses?: ChampGuess[]
+  champStats?: ChampStats
+  /** The newest Data Dragon version the fake Riot server reports. */
+  ddVersion?: string
+}
+
+const champion = (key: number, dd_id: string, name: string, title: string, t: Partial<Champion>): Champion => ({
+  key,
+  dd_id,
+  name,
+  title,
+  positions: [],
+  classes: [],
+  regions: [],
+  species: [],
+  ranges: [],
+  resources: [],
+  gender: null,
+  release_year: null,
+  lore: [],
+  ready: true,
+  ...t,
+})
+
+/** A small roster for screen tests, with the traits from the real seed. */
+export const FAKE_CHAMPIONS: Champion[] = [
+  champion(103, 'Ahri', 'Ahri', 'the Nine-Tailed Fox', {
+    positions: ['Mid'], classes: ['Mage', 'Assassin'], regions: ['Ionia'], species: ['Vastaya'], ranges: ['Ranged'],
+    resources: ['Mana'], gender: 'Female', release_year: 2011,
+    lore: ['Can draw out and feed on the memories of others.', 'A fox-like vastaya.', 'Charms with a kiss.'],
+  }),
+  champion(238, 'Zed', 'Zed', 'the Master of Shadows', {
+    positions: ['Mid', 'Jungle'], classes: ['Assassin'], regions: ['Ionia'], species: ['Human'], ranges: ['Melee'],
+    resources: ['Energy'], gender: 'Male', release_year: 2012, lore: ['Creates shadow clones of himself.'],
+  }),
+  champion(99, 'Lux', 'Lux', 'the Lady of Luminosity', {
+    positions: ['Mid', 'Support'], classes: ['Mage', 'Support'], regions: ['Demacia'], species: ['Human'], ranges: ['Ranged'],
+    resources: ['Mana'], gender: 'Female', release_year: 2010, lore: ['Can control light.'],
+  }),
+  champion(86, 'Garen', 'Garen', 'The Might of Demacia', {
+    positions: ['Top'], classes: ['Fighter', 'Tank'], regions: ['Demacia'], species: ['Human'], ranges: ['Melee'],
+    resources: ['None'], gender: 'Male', release_year: 2010, lore: ['Spins with his sword.'],
+  }),
+  champion(145, 'Kaisa', "Kai'Sa", 'Daughter of the Void', {
+    positions: ['ADC'], classes: ['Marksman', 'Assassin'], regions: ['Void'], species: ['Human'], ranges: ['Ranged'],
+    resources: ['Mana'], gender: 'Female', release_year: 2018, lore: ['Grew up in the Void.'],
+  }),
+  champion(990, 'Newcomer', 'Newcomer', 'the Brand New', { ready: false }),
+]
+
+function fakeMatch(a: string[], b: string[]): Match {
+  const same = a.length === b.length && a.every((x) => b.includes(x))
+  return same ? 'exact' : a.some((x) => b.includes(x)) ? 'partial' : 'none'
+}
+
+/** The tiles, worked out the way the database does. */
+export function fakeTiles(g: Champion, a: Champion): Tile[] {
+  const lists = (['positions', 'classes', 'regions', 'species', 'ranges', 'resources'] as const).map(
+    (trait): Tile => ({ trait, value: g[trait], match: fakeMatch(g[trait], a[trait]) }),
+  )
+  const year = g.release_year ?? 0
+  const answerYear = a.release_year ?? 0
+  return [
+    ...lists,
+    { trait: 'gender', value: g.gender, match: g.gender === a.gender ? 'exact' : 'none' },
+    {
+      trait: 'release_year',
+      value: g.release_year,
+      match: year === answerYear ? 'exact' : 'none',
+      ...(answerYear > year ? { arrow: 'later' as const } : answerYear < year ? { arrow: 'earlier' as const } : {}),
+    },
+  ]
 }
 
 export const LIST_ID = 'list-1'
@@ -229,6 +318,30 @@ export function fakeApi(opts: Options = {}) {
     ourWords: (opts.ourWords ?? []).map((w) => ({ ...w })),
     resets: [] as ResetWhich[],
     live: null as GameHandlers | null,
+    offline: false,
+  }
+
+  // The Daily Champ "server", checking guesses against `answer`.
+  const champ = {
+    answer: opts.champAnswer ?? 103,
+    roster: (opts.champions ?? FAKE_CHAMPIONS).map((c) => ({ ...c })),
+    today: {
+      state: 'open',
+      day: '2026-12-01',
+      round_id: 'champ-1',
+      dd_version: '15.24.1',
+      me: { player: (opts.me ?? RADEK).id, started: false, solved: false },
+      others: [{ player: (opts.me ?? RADEK).id === DIDEM.id ? RADEK.id : DIDEM.id, started: false, solved: false }],
+      hints: {},
+      outcome: { result: 'playing' },
+      ...opts.champ,
+    } as ChampToday,
+    guesses: (opts.champGuesses ?? []).map((g) => ({ ...g })),
+    stats: opts.champStats ?? ({ period: 'all', days: 0, draws: 0, players: [] } as ChampStats),
+    periods: [] as ChampPeriod[],
+    ddVersion: opts.ddVersion ?? '15.24.1',
+    synced: [] as { version: string; roster: RosterEntry[] }[],
+    saved: [] as { key: number; traits: ChampTraits }[],
     offline: false,
   }
 
@@ -464,6 +577,77 @@ export function fakeApi(opts: Options = {}) {
       games.resets.push(which)
       return { ...(opts.resetCounts ?? { rounds: 0, guesses: 0, drawings: 0, streak: 0, pillows: 0 }) }
     }),
+    champToday: vi.fn(async () => {
+      if (champ.offline) throw new Error('offline')
+      if (!games.switches.champ) throw new Error('Daily Champ is switched off')
+      return structuredClone(champ.today)
+    }),
+    champGuess: vi.fn(async (_round: string, guessId: string, key: number): Promise<ChampGuessResult> => {
+      if (champ.offline) throw new SendError('offline', true)
+      const g = champ.roster.find((c) => c.key === key && c.ready)
+      if (!g) throw new SendError("That isn't a champion we can guess", false)
+      const a = champ.roster.find((c) => c.key === champ.answer)!
+      let earlier = champ.guesses.find((x) => x.id === guessId || (x.player === me.id && x.result.key === key))
+      if (!earlier) {
+        earlier = {
+          id: guessId,
+          player: me.id,
+          correct: key === champ.answer,
+          result: { key: g.key, dd_id: g.dd_id, name: g.name, tiles: fakeTiles(g, a) },
+          created_at: new Date().toISOString(),
+        }
+        champ.guesses.push(earlier)
+        const mine = champ.guesses.filter((x) => x.player === me.id)
+        const solved = mine.some((x) => x.correct)
+        champ.today = {
+          ...champ.today,
+          me: { ...champ.today.me!, started: true, solved, guesses: mine.length, ...(solved ? { seconds: 75 } : {}) },
+          ...(solved ? { champion: { key: a.key, dd_id: a.dd_id, name: a.name, title: a.title } } : {}),
+        }
+      }
+      const me2 = champ.today.me!
+      return {
+        guess_id: earlier.id,
+        correct: earlier.correct,
+        result: structuredClone(earlier.result),
+        guesses: me2.guesses ?? 0,
+        solved: me2.solved,
+        ...(me2.seconds !== undefined ? { seconds: me2.seconds } : {}),
+        ...(champ.today.champion ? { champion: { ...champ.today.champion } } : {}),
+      }
+    }),
+    champGuesses: vi.fn(async () =>
+      champ.guesses.filter((g) => g.player === me.id || champ.today.me?.solved).map((g) => structuredClone(g)),
+    ),
+    champHint: vi.fn(async (_round: string, which: HintKey) => {
+      const a = champ.roster.find((c) => c.key === champ.answer)!
+      const text = which === 'title' ? a.title : which === 'lore' ? a.lore[0] : a.name[0].toUpperCase()
+      const hints = champ.today.me?.hints ?? []
+      champ.today = {
+        ...champ.today,
+        me: { ...champ.today.me!, hints: hints.includes(which) ? hints : [...hints, which] },
+        hints: { ...champ.today.hints, [which]: text },
+      }
+      return text
+    }),
+    champions: vi.fn(async () => champ.roster.map((c) => ({ ...c }))),
+    champStats: vi.fn(async (period: ChampPeriod) => {
+      champ.periods.push(period)
+      return structuredClone({ ...champ.stats, period })
+    }),
+    champSave: vi.fn(async (key: number, traits: ChampTraits) => {
+      champ.saved.push({ key, traits })
+      const c = champ.roster.find((x) => x.key === key)!
+      Object.assign(c, traits)
+      return { ...c }
+    }),
+    ddragonVersion: vi.fn(async () => champ.ddVersion),
+    ddragonRoster: vi.fn(async () => champ.roster.map((c) => ({ key: String(c.key), id: c.dd_id, name: c.name, title: c.title }))),
+    champRosterSync: vi.fn(async (version: string, roster: RosterEntry[]) => {
+      champ.synced.push({ version, roster })
+      champ.today = { ...champ.today, dd_version: version }
+      return { version, added: 0 }
+    }),
     recipePhotoLinks: vi.fn(async (paths: string[]) => Object.fromEntries(paths.map((p) => [p, `https://photos.test/${p}`]))),
     admin: vi.fn(async (body: AdminAction): Promise<string | null> => {
       switch (body.action) {
@@ -488,5 +672,5 @@ export function fakeApi(opts: Options = {}) {
     }),
   } satisfies Api
 
-  return { api, setSession, list, book, games }
+  return { api, setSession, list, book, games, champ }
 }

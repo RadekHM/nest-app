@@ -698,3 +698,557 @@
 .games-reset__warning strong {
   color: var(--danger);
 }
+
+/* ---- Daily Champ ---- */
+
+.portrait {
+  flex-shrink: 0;
+  border-radius: 14px;
+  object-fit: cover;
+  background: var(--surface-soft);
+}
+
+.portrait--empty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 900;
+  color: var(--sky-ink);
+  background: var(--sky);
+}
+
+.champ-search {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.champ-search input {
+  min-height: 56px;
+  padding: 0 18px;
+  border: 2px solid transparent;
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 700;
+  box-shadow: var(--shadow);
+}
+
+.champ-search input:focus {
+  outline: none;
+  border-color: var(--accent-soft);
+}
+
+.champ-search__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.champ-search__list button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  text-align: left;
+}
+
+.champ-search__list button:hover,
+.champ-search__list button:focus-visible {
+  background: var(--surface-soft);
+}
+
+.champ-search__list span {
+  display: flex;
+  flex-direction: column;
+}
+
+.champ-search__list small,
+.champ-search__none {
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.champ-search__none {
+  padding: 10px;
+}
+
+.champ-hints {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.champ-hint,
+.champ-hint button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 64px;
+  padding: 10px 12px;
+  border-radius: 18px;
+  background: var(--surface-soft);
+  color: var(--ink-soft);
+  text-align: left;
+}
+
+.champ-hint:has(button) {
+  padding: 0;
+  background: none;
+}
+
+.champ-hint button {
+  width: 100%;
+  height: 100%;
+  background: var(--butter);
+  color: var(--butter-ink);
+}
+
+.champ-hint small {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.champ-hint span {
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+
+.champ-hint--open {
+  grid-column: 1 / -1;
+  background: var(--butter);
+  color: var(--butter-ink);
+}
+
+.champ-guesses {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.champ-guess {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 22px;
+  background: var(--surface);
+}
+
+.champ-guess--fresh {
+  animation: rise 0.45s var(--ease-out) both;
+}
+
+.champ-guess--right {
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.champ-guess__who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.05rem;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 58px;
+  padding: 7px 8px;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+
+.tile small {
+  font-size: 0.66rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  opacity: 0.85;
+}
+
+.tile span {
+  font-size: 0.8rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.tile--exact {
+  background: #4f9a5a;
+  color: #ffffff;
+}
+
+.tile--partial {
+  background: #e89a3c;
+  color: #2b1a05;
+}
+
+.tile--none {
+  background: #c9574a;
+  color: #ffffff;
+}
+
+.tile__arrow {
+  font-size: 1rem;
+}
+
+.champ-guess--fresh .tile {
+  animation: tile-flip 0.4s var(--ease-out) both;
+}
+
+.champ-guess--fresh .tile:nth-child(2) { animation-delay: 0.05s; }
+.champ-guess--fresh .tile:nth-child(3) { animation-delay: 0.1s; }
+.champ-guess--fresh .tile:nth-child(4) { animation-delay: 0.15s; }
+.champ-guess--fresh .tile:nth-child(5) { animation-delay: 0.2s; }
+.champ-guess--fresh .tile:nth-child(6) { animation-delay: 0.25s; }
+.champ-guess--fresh .tile:nth-child(7) { animation-delay: 0.3s; }
+.champ-guess--fresh .tile:nth-child(8) { animation-delay: 0.35s; }
+
+@keyframes tile-flip {
+  from {
+    transform: rotateX(90deg);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .champ-guess--fresh,
+  .champ-guess--fresh .tile {
+    animation: none;
+  }
+}
+
+.champ-found {
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+  background: var(--sky);
+  color: var(--sky-ink);
+}
+
+.champ-found div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.champ-found strong {
+  font-size: 1.6rem;
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+.champ-found small {
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.champ-found span:last-child {
+  margin-top: 4px;
+  font-weight: 800;
+}
+
+.duel__head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.duel__head strong {
+  font-size: 1.25rem;
+  font-weight: 900;
+}
+
+.duel--won {
+  background: var(--mint);
+  color: var(--mint-ink);
+}
+
+.duel__champ {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.duel__champ span {
+  display: flex;
+  flex-direction: column;
+}
+
+.duel__champ small {
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.duel__sides {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.duel__side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.duel__side > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.duel__side span span {
+  font-weight: 700;
+}
+
+.duel__side small {
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.riot-notice {
+  margin: 8px 0 0;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+/* Head to head */
+
+.h2h__periods {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 4px;
+  border-radius: 18px;
+  background: var(--surface-soft);
+}
+
+.h2h__periods button {
+  min-height: 38px;
+  border-radius: 14px;
+  font-weight: 800;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+
+.h2h__periods button[aria-selected='true'] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 4px 12px rgba(35, 48, 42, 0.1);
+}
+
+.h2h__score {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+
+.h2h__player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.h2h__player > span {
+  font-weight: 800;
+}
+
+.h2h__player strong {
+  font-size: 2.6rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.h2h__player small {
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+
+.h2h__vs {
+  font-weight: 900;
+  color: var(--ink-soft);
+}
+
+.h2h__bar {
+  display: flex;
+  height: 14px;
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--surface-soft);
+}
+
+.h2h__bar span {
+  transition: width 0.6s var(--ease-out);
+}
+
+.h2h__draws {
+  margin: -4px 0 0;
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.h2h__rows {
+  margin: 0;
+}
+
+.h2h__rows div {
+  display: grid;
+  grid-template-columns: 1fr 2fr 1fr;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--surface-soft);
+}
+
+.h2h__rows dt {
+  text-align: center;
+  font-weight: 700;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.h2h__rows dd {
+  margin: 0;
+  font-weight: 800;
+}
+
+.h2h__rows dd:last-child {
+  text-align: right;
+}
+
+.h2h__best {
+  font-weight: 900;
+}
+
+/* Champions in Run the nest */
+
+.champ-admin__count {
+  margin: 0;
+  font-weight: 700;
+}
+
+.champ-admin__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.champ-admin__item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 14px;
+  background: var(--surface-soft);
+  text-align: left;
+}
+
+.champ-admin__item span {
+  display: flex;
+  flex-direction: column;
+}
+
+.champ-admin__item small {
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.champ-admin__find {
+  min-height: 48px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+}
+
+.champ-sheet__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.champ-sheet__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.champ-sheet__chips legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 800;
+}
+
+.chip {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 18px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+
+.chip[aria-pressed='true'] {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.champ-sheet__ready {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 800;
+}
+
+.games-blurb__line {
+  display: block;
+}
