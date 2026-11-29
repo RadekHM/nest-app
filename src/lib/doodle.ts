@@ -75,6 +75,22 @@ export function addPoint(stroke: Stroke, x: number, y: number): Stroke {
   return { ...stroke, p: [...stroke.p, clamp(x), clamp(y)] }
 }
 
+/**
+ * Where to put the next point so a wobbly finger draws a steady line: part of
+ * the way from the last point towards the finger. It trails the finger by a
+ * hair, so the stroke's real last point is added when the finger lifts.
+ */
+export function steady(stroke: Stroke, x: number, y: number, pull = STEADY): [number, number] {
+  const n = stroke.p.length
+  if (n < 2) return [x, y]
+  const lx = stroke.p[n - 2]
+  const ly = stroke.p[n - 1]
+  return [lx + (x - lx) * pull, ly + (y - ly) * pull]
+}
+
+/** How far each point moves towards the finger: 1 is no steadying at all. */
+export const STEADY = 0.5
+
 // ---------------------------------------------------------------------------
 // Undo
 // ---------------------------------------------------------------------------
@@ -258,35 +274,38 @@ export type Painter = Pick<
  * the eraser can simply cut holes.
  */
 export function paint(ctx: Painter, strokes: Stroke[], size: number): void {
-  const k = size / BOARD
   ctx.clearRect(0, 0, size, size)
+  for (const s of strokes) paintStroke(ctx, s, size)
+  ctx.globalCompositeOperation = 'source-over'
+}
+
+/** Paints one stroke on top of what's already on the canvas. */
+export function paintStroke(ctx: Painter, s: Stroke, size: number): void {
+  const k = size / BOARD
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
-  for (const s of strokes) {
-    const erase = s.c === ERASER
-    ctx.globalCompositeOperation = erase ? 'destination-out' : 'source-over'
-    ctx.strokeStyle = erase ? '#000' : s.c
-    ctx.fillStyle = erase ? '#000' : s.c
-    ctx.lineWidth = s.w * k
-    const p = s.p
-    if (p.length === 2) {
-      // A dot.
-      ctx.beginPath()
-      ctx.arc(p[0] * k, p[1] * k, (s.w * k) / 2, 0, Math.PI * 2)
-      ctx.fill()
-      continue
-    }
+  const erase = s.c === ERASER
+  ctx.globalCompositeOperation = erase ? 'destination-out' : 'source-over'
+  ctx.strokeStyle = erase ? '#000' : s.c
+  ctx.fillStyle = erase ? '#000' : s.c
+  ctx.lineWidth = s.w * k
+  const p = s.p
+  if (p.length === 2) {
+    // A dot.
     ctx.beginPath()
-    ctx.moveTo(p[0] * k, p[1] * k)
-    for (let i = 2; i < p.length - 2; i += 2) {
-      const midX = ((p[i] + p[i + 2]) / 2) * k
-      const midY = ((p[i + 1] + p[i + 3]) / 2) * k
-      ctx.quadraticCurveTo(p[i] * k, p[i + 1] * k, midX, midY)
-    }
-    ctx.lineTo(p[p.length - 2] * k, p[p.length - 1] * k)
-    ctx.stroke()
+    ctx.arc(p[0] * k, p[1] * k, (s.w * k) / 2, 0, Math.PI * 2)
+    ctx.fill()
+    return
   }
-  ctx.globalCompositeOperation = 'source-over'
+  ctx.beginPath()
+  ctx.moveTo(p[0] * k, p[1] * k)
+  for (let i = 2; i < p.length - 2; i += 2) {
+    const midX = ((p[i] + p[i + 2]) / 2) * k
+    const midY = ((p[i + 1] + p[i + 3]) / 2) * k
+    ctx.quadraticCurveTo(p[i] * k, p[i + 1] * k, midX, midY)
+  }
+  ctx.lineTo(p[p.length - 2] * k, p[p.length - 1] * k)
+  ctx.stroke()
 }
 
 // ---------------------------------------------------------------------------

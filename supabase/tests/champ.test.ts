@@ -354,14 +354,16 @@ describe('guessing', () => {
 })
 
 describe('hints', () => {
-  test('the title after 5 guesses, a lore fact after 8, the first letter after 11', async () => {
+  test('the title after 6 guesses, a lore fact after 12, the first letter after 18', async () => {
     const round = await dayWith(AHRI)
-    await playOut(asRadek, round, AHRI, 4, false)
-    await expect(hint(asRadek, round, 'title')).rejects.toThrow(/after 5 guesses/)
     await playOut(asRadek, round, AHRI, 5, false)
+    await expect(hint(asRadek, round, 'title')).rejects.toThrow(/after 6 guesses/)
+    await playOut(asRadek, round, AHRI, 6, false)
     expect(await hint(asRadek, round, 'title')).toBe('the Nine-Tailed Fox')
-    await expect(hint(asRadek, round, 'lore')).rejects.toThrow(/after 8 guesses/)
-    await playOut(asRadek, round, AHRI, 11, false)
+    await expect(hint(asRadek, round, 'lore')).rejects.toThrow(/after 12 guesses/)
+    await playOut(asRadek, round, AHRI, 17, false)
+    await expect(hint(asRadek, round, 'letter')).rejects.toThrow(/after 18 guesses/)
+    await playOut(asRadek, round, AHRI, 18, false)
     const lore = await hint(asRadek, round, 'lore')
     const facts = (await db.query<{ lore: string[] }>(`select lore from public.champions where key = $1`, [AHRI])).rows[0].lore
     expect(facts).toContain(lore)
