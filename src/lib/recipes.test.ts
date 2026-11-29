@@ -35,6 +35,8 @@ describe('reading an ingredient line', () => {
     ['1/4 tsp. nutmeg', { name: 'nutmeg', amount: 0.25, unit: 'tsp' }],
     ['3 cloves garlic', { name: 'garlic', amount: 3, unit: 'cloves' }],
     ['2 cans of chopped tomatoes', { name: 'chopped tomatoes', amount: 2, unit: 'cans' }],
+    ['1 1/2 cups milk', { name: 'milk', amount: 1.5, unit: 'cups' }],
+    ['8 oz cheddar', { name: 'cheddar', amount: 8, unit: 'oz' }],
     ['2-3 cloves garlic', { name: 'garlic', amount: 3, unit: 'cloves', note: '2–3' }],
     ['1 kg potatoes (floury)', { name: 'potatoes', amount: 1, unit: 'kg', note: 'floury' }],
     ['2 large eggs', { name: 'large eggs', amount: 2 }],

@@ -6,6 +6,7 @@ import type { AdminAction, Api, BookHandlers, ClaimOp, DeviceRow, LinkInfo, Live
 import { applyOp, NO_JOB_FIELDS, NO_WISH_FIELDS, SendError, type ListItem, type ListOp } from '../lib/live-list'
 import { applyClaimOp } from '../lib/useClaims'
 import { applyBookOp, NEW_RECIPE, type Book, type BookOp, type Recipe } from '../lib/recipe-book'
+import type { ImportRequest, ImportResult } from '../lib/recipe-import'
 
 export const RADEK: Profile = {
   id: 'u-radek',
@@ -54,6 +55,9 @@ interface Options {
   rates?: Rates
   /** What reading a link finds, by link. */
   pages?: Record<string, LinkInfo>
+  /** Whether recipe import has its key (default yes), and what each import answers. */
+  importReady?: boolean
+  importAnswer?: ImportResult
 }
 
 export const LIST_ID = 'list-1'
@@ -270,6 +274,11 @@ export function fakeApi(opts: Options = {}) {
     exchangeRates: vi.fn(async () => ({ ...list.rates })),
     refreshRates: vi.fn(async () => {}),
     readLink: vi.fn(async (url: string): Promise<LinkInfo | null> => (list.offline ? null : (opts.pages?.[url] ?? null))),
+    recipeImportReady: vi.fn(async (): Promise<boolean | null> => (list.offline ? null : (opts.importReady ?? true))),
+    importRecipe: vi.fn(async (_request: ImportRequest): Promise<ImportResult> => {
+      if (list.offline) return { ok: false, reason: 'offline' }
+      return opts.importAnswer ?? { ok: false, reason: 'no_recipe' }
+    }),
     listItems: vi.fn(async () => {
       if (list.offline) throw new Error('offline')
       return list.items.map((i) => ({ ...i }))

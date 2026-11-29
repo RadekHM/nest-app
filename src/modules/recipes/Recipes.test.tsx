@@ -1,13 +1,17 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import App from '../../App'
 import type { Book, Recipe } from '../../lib/recipe-book'
 import { DIDEM, fakeApi, itemRow, RADEK, recipeRow } from '../../test/fakeApi'
 
+import { pendingImports, type ImportedRecipe } from '../../lib/recipe-import'
 import { scales } from './nav'
 
-// How far a recipe was scaled is remembered while the app is open.
-afterEach(() => scales.clear())
+// How far a recipe was scaled, and imports to check, are kept while the app is open.
+afterEach(() => {
+  scales.clear()
+  pendingImports.clear()
+})
 
 // Photos are shrunk with a canvas, which the test browser doesn't have.
 vi.mock('../../lib/photo', () => ({ shrinkPhoto: vi.fn(async () => new Blob(['jpeg'], { type: 'image/jpeg' })) }))
@@ -36,9 +40,9 @@ const PANCAKES = recipeRow('Pancakes', {
   created_at: '2026-11-28T11:00:00Z',
 })
 
-function open(hash = '#/m/recipes', book: Partial<Book> = { recipes: [LASAGNE, PANCAKES] }) {
+function open(hash = '#/m/recipes', book: Partial<Book> = { recipes: [LASAGNE, PANCAKES] }, extra: Partial<Parameters<typeof fakeApi>[0]> = {}) {
   window.location.hash = hash
-  const fake = fakeApi({ loggedIn: true, enabled: ['recipes'], book })
+  const fake = fakeApi({ loggedIn: true, enabled: ['recipes'], book, ...extra })
   render(<App api={fake.api} />)
   return fake
 }
@@ -165,6 +169,7 @@ describe('writing a recipe', () => {
   test('saves by itself, reading each line the way it was typed', async () => {
     const fake = open('#/m/recipes')
     fireEvent.click(await screen.findByRole('button', { name: '+ New' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Write it/ }))
     await screen.findByRole('heading', { name: 'New recipe' })
     type('Name', 'Mercimek soup')
     type('Ingredients', 'For the soup:\n200 g red lentils\n1 onion, chopped\n1 tbsp tomato paste\nSalt')
@@ -201,6 +206,7 @@ describe('writing a recipe', () => {
   test('nothing is saved until the recipe has a name', async () => {
     const fake = open('#/m/recipes')
     fireEvent.click(await screen.findByRole('button', { name: '+ New' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Write it/ }))
     await screen.findByRole('heading', { name: 'New recipe' })
     type('Ingredients', '2 eggs')
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
@@ -211,6 +217,7 @@ describe('writing a recipe', () => {
   test('pasting a whole recipe fills in the boxes', async () => {
     open('#/m/recipes')
     fireEvent.click(await screen.findByRole('button', { name: '+ New' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Write it/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Paste a whole recipe' }))
     fireEvent.change(screen.getByLabelText('Paste it here'), {
       target: { value: 'Pancakes\nIngredients:\n3 eggs\n5 dl milk\nMethod:\nWhisk it all together.\nFry in butter.' },
@@ -251,6 +258,7 @@ describe('writing a recipe', () => {
     await screen.findByRole('list', { name: 'Recipes' })
     fake.book.offline = true
     fireEvent.click(screen.getByRole('button', { name: '+ New' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Write it/ }))
     await screen.findByRole('heading', { name: 'New recipe' })
     type('Name', 'Offline cake')
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
@@ -360,5 +368,132 @@ describe('surprise me', () => {
     const chick = screen.getByText(/How about (Lasagne|Pancakes)\?/)
     fireEvent.click(chick)
     expect(await screen.findByRole('button', { name: 'Start cooking' })).toBeInTheDocument()
+  })
+})
+
+describe('importing recipes', () => {
+  const imported = (title: string, extra: Partial<ImportedRecipe> = {}): ImportedRecipe => ({
+    title,
+    yield_amount: null,
+    yield_unit: null,
+    minutes: null,
+    ingredients: ['290 g Granny Smith apple juice', '65 g glucose'],
+    steps: ['Mix everything.'],
+    notes: '',
+    tags: [],
+    unsure: [],
+    source: null,
+    ...extra,
+  })
+
+  const choosePhoto = () => {
+    URL.createObjectURL = vi.fn(() => 'blob:preview')
+    URL.revokeObjectURL = vi.fn()
+    fireEvent.change(screen.getByLabelText('Choose photos'), {
+      target: { files: [new File(['page'], 'page.jpg', { type: 'image/jpeg' })] },
+    })
+  }
+
+  test('from a link: the recipe opens filled in, to check before it is kept', async () => {
+    const link = 'https://www.example.com/mercimek'
+    const fake = open('#/m/recipes', undefined, {
+      importAnswer: {
+        ok: true,
+        recipes: [
+          imported('Red Lentil Soup', {
+            source: link,
+            notes: 'Original (Turkish):\nMercimek çorbası',
+            ingredients: ['1 cup red lentils', '1 onion'],
+          }),
+        ],
+      },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: '+ New' }))
+    fireEvent.click(screen.getByRole('button', { name: /^From a link/ }))
+    await screen.findByRole('heading', { name: 'From a link' })
+    type('Recipe link', 'www.example.com/mercimek')
+    fireEvent.click(screen.getByRole('button', { name: 'Read it' }))
+
+    await screen.findByRole('heading', { name: 'Check the recipe' })
+    expect(fake.api.importRecipe).toHaveBeenCalledWith({ action: 'link', url: link })
+    const note = screen.getByRole('note')
+    expect(note).toHaveTextContent('Read from the link')
+    expect(note).toHaveTextContent('translated from Turkish; the original is at the end of Notes')
+    expect(field('Name')).toHaveValue('Red Lentil Soup')
+    expect(field('Ingredients')).toHaveValue('1 cup red lentils\n1 onion')
+    expect(field("Where it's from")).toHaveValue(link)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(await screen.findByRole('heading', { name: 'Red Lentil Soup' })).toBeInTheDocument()
+    await waitFor(() => expect(fake.book.data.recipes.find((r) => r.title === 'Red Lentil Soup')?.source).toBe(link))
+  })
+
+  test('from a photo with two recipes: pick them, then check one after the other', async () => {
+    const fake = open('#/m/recipes/import/photo', undefined, {
+      importAnswer: {
+        ok: true,
+        recipes: [imported('Apple Foam', { unsure: ['65 g glucose'] }), imported('Focaccia', { ingredients: ['Dough:', '1900 g flour'] })],
+      },
+    })
+    await screen.findByRole('heading', { name: 'From a photo' })
+    expect(screen.getByRole('button', { name: 'Read it' })).toBeDisabled()
+    choosePhoto()
+    expect(screen.getByRole('img', { name: 'Page 1' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Read it' }))
+
+    await screen.findByRole('heading', { name: 'We found 2 recipes' })
+    const [sent] = vi.mocked(fake.api.importRecipe).mock.calls[0]
+    expect(sent).toMatchObject({ action: 'photo', photos: [expect.any(String)] })
+    expect(screen.getByText('1 ingredients, 1 steps')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Check 2 recipes' }))
+
+    await screen.findByRole('heading', { name: 'Check the recipe' })
+    expect(screen.getByRole('note')).toHaveTextContent('Read from your photo, recipe 1 of 2')
+    expect(within(screen.getByRole('note')).getByRole('listitem')).toHaveTextContent('65 g glucose')
+    expect(field('Name')).toHaveValue('Apple Foam')
+    fireEvent.click(screen.getByRole('button', { name: 'Next recipe' }))
+
+    await waitFor(() => expect(field('Name')).toHaveValue('Focaccia'))
+    expect(screen.getByRole('note')).toHaveTextContent('recipe 2 of 2')
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(await screen.findByRole('heading', { name: 'Focaccia' })).toBeInTheDocument()
+    await waitFor(() => expect(fake.book.data.recipes.map((r) => r.title)).toEqual(expect.arrayContaining(['Apple Foam', 'Focaccia'])))
+  })
+
+  test('one left unchecked waits on the recipe list', async () => {
+    open('#/m/recipes/import/photo', undefined, {
+      importAnswer: { ok: true, recipes: [imported('Apple Foam'), imported('Focaccia')] },
+    })
+    await screen.findByRole('heading', { name: 'From a photo' })
+    choosePhoto()
+    fireEvent.click(screen.getByRole('button', { name: 'Read it' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Check 2 recipes' }))
+    await screen.findByRole('heading', { name: 'Check the recipe' })
+    fireEvent.click(screen.getByRole('button', { name: '‹ Recipes' }))
+
+    expect(await screen.findByText('An imported recipe is waiting to be checked')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Check Focaccia' }))
+    await waitFor(() => expect(field('Name')).toHaveValue('Focaccia'))
+  })
+
+  test('says plainly when it can’t', async () => {
+    open('#/m/recipes/import/photo', undefined, { importReady: false })
+    expect(await screen.findByText(/Reading photos isn't set up yet/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Take or choose a photo/ })).toBeDisabled()
+    cleanup()
+
+    open('#/m/recipes/import/link', undefined, { importAnswer: { ok: false, reason: 'limit' } })
+    await screen.findByRole('heading', { name: 'From a link' })
+    type('Recipe link', 'https://www.example.com/x')
+    fireEvent.click(screen.getByRole('button', { name: 'Read it' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent("That's today's 40 imports used up")
+    expect(screen.getByRole('heading', { name: 'From a link' })).toBeInTheDocument()
+  })
+
+  test('an empty book offers it too', async () => {
+    open('#/m/recipes', { recipes: [] })
+    fireEvent.click(await screen.findByRole('button', { name: 'From a photo or a link' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'New recipe' })).getByRole('button', { name: /^From a photo/ }))
+    expect(await screen.findByRole('heading', { name: 'From a photo' })).toBeInTheDocument()
   })
 })

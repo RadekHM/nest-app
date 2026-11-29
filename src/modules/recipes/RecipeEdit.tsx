@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { useReady } from '../../lib/nest-context'
 import { shrinkPhoto } from '../../lib/photo'
 import { diffRecipe, NEW_RECIPE, parseTags, type Recipe, type RecipeFields } from '../../lib/recipe-book'
+import { pendingImports, translatedFrom, type PendingImport } from '../../lib/recipe-import'
 import { ingredientsToText, parseIngredients, parseSteps, splitPastedRecipe, type YieldUnit } from '../../lib/recipes'
 import { useToast } from '../../lib/toast-context'
 import { recipesRoute, type Go } from './nav'
@@ -81,14 +82,16 @@ function fromDraft(d: Draft, before: RecipeFields): RecipeFields {
 /**
  * Writing or changing a recipe. Everything saves by itself a moment after
  * you stop typing (and when you leave), so there's no Save button to miss.
- * A new recipe is created once it has a title.
+ * A new recipe is created once it has a title. An imported one comes in
+ * filled, with a note on what to check.
  */
 export function RecipeEdit({ id, book, go }: { id: string; book: RecipeBook; go: Go }) {
   const { api, data } = useReady()
   const toast = useToast()
   const existing = book.book.recipes.find((r) => r.id === id)
   const [isNew] = useState(!existing)
-  const [draft, setDraft] = useState<Draft>(() => toDraft(existing ? fieldsOf(existing) : NEW_RECIPE))
+  const [imported] = useState<PendingImport | undefined>(() => (existing ? undefined : pendingImports.get(id)))
+  const [draft, setDraft] = useState<Draft>(() => toDraft(existing ? fieldsOf(existing) : (imported?.fields ?? NEW_RECIPE)))
   const [pasting, setPasting] = useState(false)
   const [pasted, setPasted] = useState('')
   const [preview, setPreview] = useState<string | null>(null)
@@ -141,10 +144,29 @@ export function RecipeEdit({ id, book, go }: { id: string; book: RecipeBook; go:
     [],
   )
 
+  // An import is saved like any change, so it isn't lost if she wanders off.
+  useEffect(() => {
+    if (!imported) return
+    if (!timer.current) timer.current = window.setTimeout(() => save.current(), SAVE_AFTER_MS)
+    return () => {
+      pendingImports.delete(id)
+    }
+  }, [id, imported])
+
   const done = () => {
     if (timer.current) window.clearTimeout(timer.current)
     save.current()
-    go(savedRef.current ? recipesRoute(id) : recipesRoute())
+    if (imported?.next) go(recipesRoute(imported.next, 'new'))
+    else go(savedRef.current ? recipesRoute(id) : recipesRoute())
+  }
+
+  // Back from an import goes to the book; any others wait there to be checked.
+  const back = () => {
+    if (!imported) return done()
+    if (timer.current) window.clearTimeout(timer.current)
+    timer.current = null
+    save.current()
+    go(recipesRoute())
   }
 
   const fillFromPaste = () => {
@@ -197,17 +219,19 @@ export function RecipeEdit({ id, book, go }: { id: string; book: RecipeBook; go:
   return (
     <main className="screen recipe-edit rise">
       <div className="recipe-edit__bar">
-        <button type="button" className="recipes__back" onClick={done}>
+        <button type="button" className="recipes__back" onClick={back}>
           ‹ {isNew ? 'Recipes' : 'Back'}
         </button>
         <button type="button" className="button squish" onClick={done}>
-          Done
+          {imported?.next ? 'Next recipe' : 'Done'}
         </button>
       </div>
 
-      <h1 className="screen__title">{isNew ? 'New recipe' : 'Edit recipe'}</h1>
+      <h1 className="screen__title">{imported ? 'Check the recipe' : isNew ? 'New recipe' : 'Edit recipe'}</h1>
 
-      {isNew && !pasting && (
+      {imported && <ImportNote imported={imported} />}
+
+      {isNew && !imported && !pasting && (
         <button type="button" className="button button--soft squish" onClick={() => setPasting(true)}>
           Paste a whole recipe
         </button>
@@ -241,7 +265,7 @@ export function RecipeEdit({ id, book, go }: { id: string; book: RecipeBook; go:
           onChange={(e) => change({ title: e.target.value })}
           placeholder="Like Mum's lasagne"
           maxLength={80}
-          autoFocus={isNew}
+          autoFocus={isNew && !imported}
         />
       </label>
 
@@ -319,5 +343,32 @@ export function RecipeEdit({ id, book, go }: { id: string; book: RecipeBook; go:
         </button>
       )}
     </main>
+  )
+}
+
+/** What came in, and what to look at before going on. */
+function ImportNote({ imported }: { imported: PendingImport }) {
+  const language = translatedFrom(imported.fields.notes)
+  return (
+    <div className="panel import-note" role="note">
+      <strong>
+        {imported.from === 'photo' ? 'Read from your photo' : 'Read from the link'}
+        {imported.count > 1 ? `, recipe ${imported.index} of ${imported.count}` : ''}
+      </strong>
+      <span>
+        Check it over and fix anything that came out wrong.
+        {language ? ` It was translated from ${language}; the original is at the end of Notes.` : ''}
+      </span>
+      {imported.unsure.length > 0 && (
+        <>
+          <span>Have a closer look at these:</span>
+          <ul className="import-note__unsure">
+            {imported.unsure.map((u) => (
+              <li key={u}>{u}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
   )
 }

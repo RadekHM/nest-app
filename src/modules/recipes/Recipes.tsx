@@ -2,9 +2,11 @@ import { useMemo, useState } from 'react'
 import { HeartNest } from '../../components/ChefBird'
 import { HatchingChick } from '../../components/HatchingChick'
 import { allTags, bookOrder, pickSurprise, type Recipe } from '../../lib/recipe-book'
+import { pendingImports } from '../../lib/recipe-import'
 import { describeYield, matchesSearch } from '../../lib/recipes'
 import { useToast } from '../../lib/toast-context'
 import { CookMode } from './CookMode'
+import { ImportRecipe, NewRecipeSheet } from './ImportRecipe'
 import { recipesRoute, type Go } from './nav'
 import { RecipeEdit } from './RecipeEdit'
 import { RecipePhoto } from './RecipePhoto'
@@ -18,6 +20,7 @@ export function Recipes({ sub, go }: { sub: string[]; go: Go }) {
   const [id, page] = sub
 
   if (!id) return <RecipeList book={book} go={go} />
+  if (id === 'import') return <ImportRecipe key={page} mode={page === 'link' ? 'link' : 'photo'} go={go} />
   // A new recipe opens straight away, even without signal.
   if (page === 'new') return <RecipeEdit key={id} id={id} book={book} go={go} />
 
@@ -52,7 +55,10 @@ function RecipeList({ book, go }: { book: RecipeBook; go: Go }) {
   )
 
   const newRecipe = () => go(recipesRoute(crypto.randomUUID(), 'new'))
+  const [choosing, setChoosing] = useState(false)
   const [surprise, setSurprise] = useState<Recipe | null>(null)
+  // Imported recipes not looked at yet, if she left an import halfway.
+  const waiting = [...pendingImports].filter(([pid]) => !book.book.recipes.some((r) => r.id === pid))
 
   return (
     <main className="screen recipes">
@@ -69,10 +75,22 @@ function RecipeList({ book, go }: { book: RecipeBook; go: Go }) {
                 : `${recipes.length} recipes`}
           </p>
         </div>
-        <button type="button" className="button squish recipes__new" onClick={newRecipe}>
+        <button type="button" className="button squish recipes__new" onClick={() => setChoosing(true)}>
           + New
         </button>
       </header>
+      {choosing && <NewRecipeSheet go={go} onClose={() => setChoosing(false)} />}
+
+      {waiting.length > 0 && (
+        <div className="panel import__waiting">
+          <strong>{waiting.length === 1 ? 'An imported recipe is waiting to be checked' : `${waiting.length} imported recipes are waiting to be checked`}</strong>
+          {waiting.map(([pid, w]) => (
+            <button key={pid} type="button" className="button button--soft squish" onClick={() => go(recipesRoute(pid, 'new'))}>
+              Check {w.fields.title || 'it'}
+            </button>
+          ))}
+        </div>
+      )}
 
       {recipes.length > 1 && (
         <button type="button" className="recipes__surprise squish" onClick={() => setSurprise(pickSurprise(recipes, book.book.cooked))}>
@@ -129,7 +147,7 @@ function RecipeList({ book, go }: { book: RecipeBook; go: Go }) {
 
       {book.loaded || recipes.length ? (
         recipes.length === 0 ? (
-          <EmptyBook onNew={newRecipe} />
+          <EmptyBook onNew={newRecipe} onImport={() => setChoosing(true)} />
         ) : shown.length === 0 ? (
           <p className="recipes__none">Nothing matches{query ? ` “${query.trim()}”` : ''}. Try another word.</p>
         ) : (
@@ -162,7 +180,7 @@ function RecipeList({ book, go }: { book: RecipeBook; go: Go }) {
   )
 }
 
-function EmptyBook({ onNew }: { onNew: () => void }) {
+function EmptyBook({ onNew, onImport }: { onNew: () => void; onImport: () => void }) {
   return (
     <div className="recipes__empty rise">
       <svg width="140" height="120" viewBox="0 0 140 120" aria-hidden="true">
@@ -179,6 +197,9 @@ function EmptyBook({ onNew }: { onNew: () => void }) {
       <span>Start with a favourite from the notepad. One ingredient per line, just like on paper.</span>
       <button type="button" className="button squish" onClick={onNew}>
         Write a recipe
+      </button>
+      <button type="button" className="button button--soft squish" onClick={onImport}>
+        From a photo or a link
       </button>
     </div>
   )
