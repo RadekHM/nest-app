@@ -501,6 +501,32 @@ describe('the word list', () => {
   })
 })
 
+describe('the dashboard numbers', () => {
+  test('come from the finished rounds', async () => {
+    await db.query(
+      `delete from public.game_rounds where household_id = $1 and game = 'doodle'`,
+      [home],
+    )
+    const easy = await sentWith('cat', [], 'Animals', 1)
+    await guess(easy.guesser, easy.round, 'dog')
+    await guess(easy.guesser, easy.round, 'cat')
+    const hard = await sentWith('volcano', [], 'Outdoors', 3)
+    await guess(hard.guesser, hard.round, 'volcano')
+    const lost = await sentWith('kite')
+    for (let i = 1; i <= 10; i++) await guess(lost.guesser, lost.round, `zq${i}`)
+    // A day nobody drew on.
+    await nextDay()
+    await today(asRadek)
+    await nextDay()
+    await today(asRadek)
+
+    const stats = await rpc<Record<string, unknown>>(asDidem, 'public.doodle_stats()')
+    expect(stats).toEqual({ won: [1, 0, 1], lost: 1, missed: 1, points: 4, average_guesses: 1.5, drawings: 3 })
+    // Someone else's household sees only their own.
+    expect(await rpc(asStranger, 'public.doodle_stats()')).toMatchObject({ won: [0, 0, 0], drawings: 0 })
+  })
+})
+
 describe('starting over', () => {
   test('only the admin can see what a reset would delete, or do it', async () => {
     await expect(rpc(asDidem, `public.games_reset_preview('all')`)).rejects.toThrow(/Only the admin/)

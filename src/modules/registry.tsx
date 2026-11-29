@@ -4,6 +4,8 @@
 // key in a migration.
 import type { ReactNode } from 'react'
 import type { Route } from '../lib/route'
+import { Games } from './games/Games'
+import { GamesBlurb } from './games/GamesBlurb'
 import { Groceries } from './groceries/Groceries'
 import { GroceriesBlurb } from './groceries/GroceriesBlurb'
 import { Recipes } from './recipes/Recipes'
@@ -118,6 +120,25 @@ export const MODULES: ModuleDef[] = [
       <>
         <rect x="3" y="6" width="18" height="13" rx="4" />
         <path d="M3 10h18M7 15h3" />
+      </>,
+    ),
+  },
+  {
+    key: 'games',
+    name: 'Games',
+    blurb: 'Little games for the two of us',
+    Blurb: GamesBlurb,
+    Screen: Games,
+    tint: 'var(--butter)',
+    ink: 'var(--butter-ink)',
+    icon: svg(
+      'currentColor',
+      <>
+        <rect x="4" y="4" width="16" height="16" rx="4" />
+        <circle cx="9" cy="9" r="1.2" fill="currentColor" />
+        <circle cx="15" cy="15" r="1.2" fill="currentColor" />
+        <circle cx="15" cy="9" r="1.2" fill="currentColor" />
+        <circle cx="9" cy="15" r="1.2" fill="currentColor" />
       </>,
     ),
   },

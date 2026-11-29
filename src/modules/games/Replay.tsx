@@ -54,3 +54,14 @@ export function Replay({ strokes, label = 'The drawing' }: { strokes: Stroke[]; 
     </div>
   )
 }
+
+/** A drawing shown whole, without the time-lapse: for the Sketchbook's pages. */
+export function Still({ strokes, label }: { strokes: Stroke[]; label: string }) {
+  const { wrapRef, canvasRef, draw } = usePaper()
+  useEffect(() => draw(strokes), [strokes, draw])
+  return (
+    <div className="paper paper--small" ref={wrapRef}>
+      <canvas ref={canvasRef} className="paper__canvas" role="img" aria-label={label} />
+    </div>
+  )
+}

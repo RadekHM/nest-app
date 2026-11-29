@@ -2,11 +2,25 @@
 // Supabase. It records calls and lets a test log someone in or out.
 import type { Session } from '@supabase/supabase-js'
 import { vi } from 'vitest'
-import type { AdminAction, Api, BookHandlers, ClaimOp, DeviceRow, LinkInfo, LiveHandlers, MemoryRow, NestData, Occasion, Profile, Rates, WishClaim } from '../lib/api'
+import type { AdminAction, Api, BookHandlers, GameHandlers, ClaimOp, DeviceRow, LinkInfo, LiveHandlers, MemoryRow, NestData, Occasion, Profile, Rates, WishClaim } from '../lib/api'
 import { applyOp, NO_JOB_FIELDS, NO_WISH_FIELDS, SendError, type ListItem, type ListOp } from '../lib/live-list'
 import { applyClaimOp } from '../lib/useClaims'
 import { applyBookOp, NEW_RECIPE, type Book, type BookOp, type Recipe } from '../lib/recipe-book'
 import type { ImportRequest, ImportResult } from '../lib/recipe-import'
+import type { Stroke } from '../lib/doodle'
+import {
+  MAX_WRONG,
+  NO_STATS,
+  type DoodleGuess,
+  type DoodleStats,
+  type DoodleToday,
+  type GameKey,
+  type Level,
+  type OurWord,
+  type ResetCounts,
+  type ResetWhich,
+  type SketchbookPage,
+} from '../lib/games'
 
 export const RADEK: Profile = {
   id: 'u-radek',
@@ -58,6 +72,17 @@ interface Options {
   /** Whether recipe import has its key (default yes), and what each import answers. */
   importReady?: boolean
   importAnswer?: ImportResult
+  /** Games: today's Doodle as the server would send it, and the rest of the games "server". */
+  doodle?: Partial<DoodleToday>
+  /** The secret word, for the fake server to check guesses against. */
+  doodleWord?: string
+  doodleStrokes?: Stroke[]
+  doodleGuesses?: DoodleGuess[]
+  gamesOff?: GameKey[]
+  sketchbook?: SketchbookPage[]
+  doodleStats?: DoodleStats
+  ourWords?: OurWord[]
+  resetCounts?: ResetCounts
 }
 
 export const LIST_ID = 'list-1'
@@ -184,6 +209,29 @@ export function fakeApi(opts: Options = {}) {
     photos: new Map<string, Blob>(),
   }
 
+  // The games "server". Guesses are checked against `word`, like the real one.
+  const games = {
+    switches: { doodle: !opts.gamesOff?.includes('doodle'), champ: !opts.gamesOff?.includes('champ') } as Record<GameKey, boolean>,
+    today: {
+      state: 'drawing',
+      day: '2026-12-01',
+      round_id: 'round-1',
+      drawer: 'u-radek',
+      wrong: 0,
+      streak: { current: 3, best: 5, pillows: 1, won_toward_pillow: 3 },
+      ...opts.doodle,
+    } as DoodleToday,
+    word: opts.doodleWord ?? 'cactus',
+    strokes: (opts.doodleStrokes ?? []).map((s) => ({ ...s })),
+    guesses: (opts.doodleGuesses ?? []).map((g) => ({ ...g })),
+    sketchbook: opts.sketchbook ?? [],
+    stats: opts.doodleStats ?? NO_STATS,
+    ourWords: (opts.ourWords ?? []).map((w) => ({ ...w })),
+    resets: [] as ResetWhich[],
+    live: null as GameHandlers | null,
+    offline: false,
+  }
+
   const setSession = (s: Session | null) => {
     session = s
     listener?.(s)
@@ -193,7 +241,7 @@ export function fakeApi(opts: Options = {}) {
     me: { ...me },
     members: [{ ...me }, ...others.map((p) => ({ ...p }))].sort((a, b) => (a.id === RADEK.id ? -1 : b.id === RADEK.id ? 1 : 0)),
     household: { id: 'hh', name: householdName, currency: 'NOK' },
-    modules: ['groceries', 'recipes', 'todos', 'wishlists', 'finances'].map((key, i) => ({
+    modules: ['groceries', 'recipes', 'todos', 'wishlists', 'finances', 'games'].map((key, i) => ({
       module_key: key,
       enabled: enabled.has(key),
       sort_order: i + 1,
@@ -338,6 +386,84 @@ export function fakeApi(opts: Options = {}) {
     removeRecipePhoto: vi.fn(async (path: string) => {
       book.photos.delete(path)
     }),
+    gameSwitches: vi.fn(async () =>
+      (Object.entries(games.switches) as [GameKey, boolean][]).map(([game, enabled]) => ({ game, enabled })),
+    ),
+    setGameSwitch: vi.fn(async (game: GameKey, enabled: boolean) => {
+      games.switches[game] = enabled
+    }),
+    doodleToday: vi.fn(async () => {
+      if (games.offline) throw new Error('offline')
+      if (!games.switches.doodle) throw new Error('Doodle is switched off')
+      return structuredClone(games.today)
+    }),
+    doodlePick: vi.fn(async (_round: string, choice: number) => {
+      const c = games.today.choices?.[choice]
+      if (!c) throw new SendError('No such word', false)
+      games.today = { ...games.today, pick: choice, word: c.word, level: c.level }
+      games.word = c.word
+    }),
+    doodleSend: vi.fn(async (_round: string, strokes: Stroke[]) => {
+      if (games.offline) throw new SendError('offline', true)
+      games.strokes = strokes
+      const { choices: _choices, ...rest } = games.today
+      games.today = { ...rest, state: 'guessing' }
+    }),
+    doodleGuess: vi.fn(async (round: string, guessId: string, text: string) => {
+      if (games.offline) throw new SendError('offline', true)
+      const earlier = games.guesses.find((g) => g.id === guessId || g.guess.toLowerCase() === text.trim().toLowerCase())
+      if (!earlier) {
+        const correct = text.trim().toLowerCase() === games.word
+        const guess: DoodleGuess = { id: guessId, round_id: round, player: me.id, guess: text.trim(), correct, created_at: new Date().toISOString() }
+        games.guesses.push(guess)
+        const wrong = games.guesses.filter((g) => !g.correct).length
+        const level = (games.today.level ?? 2) as Level
+        games.today = {
+          ...games.today,
+          wrong,
+          state: correct ? 'won' : wrong >= MAX_WRONG ? 'lost' : 'guessing',
+          points: correct ? level : undefined,
+          word: correct || wrong >= MAX_WRONG ? games.word : undefined,
+          hint: wrong >= 3 ? { pattern: games.word.replace(/[a-z]/g, '_') } : {},
+        }
+      }
+      const t = games.today
+      const over = t.state !== 'guessing'
+      return {
+        guess_id: earlier?.id ?? guessId,
+        correct: (earlier ?? games.guesses[games.guesses.length - 1]).correct,
+        state: t.state,
+        wrong: t.wrong ?? 0,
+        points: t.points,
+        hint: over ? undefined : t.hint,
+        word: over ? games.word : undefined,
+      }
+    }),
+    doodleGuesses: vi.fn(async () => games.guesses.map((g) => ({ ...g }))),
+    doodleDrawing: vi.fn(async () => games.strokes.map((s) => ({ ...s }))),
+    sketchbook: vi.fn(async () => games.sketchbook.map((p) => ({ ...p }))),
+    doodleStats: vi.fn(async () => ({ ...games.stats })),
+    subscribeGames: vi.fn((handlers: GameHandlers) => {
+      games.live = handlers
+      handlers.onStatus(true)
+      return () => {
+        games.live = null
+      }
+    }),
+    ourWords: vi.fn(async () => games.ourWords.map((w) => ({ ...w }))),
+    addOurWord: vi.fn(async (word: string, level: Level) => {
+      if (games.ourWords.some((w) => w.word.toLowerCase() === word.toLowerCase())) return false
+      games.ourWords.push({ id: `word-${games.ourWords.length + 1}`, word, level })
+      return true
+    }),
+    removeOurWord: vi.fn(async (id: string) => {
+      games.ourWords = games.ourWords.filter((w) => w.id !== id)
+    }),
+    gamesResetPreview: vi.fn(async () => ({ ...(opts.resetCounts ?? { rounds: 0, guesses: 0, drawings: 0, streak: 0, pillows: 0 }) })),
+    gamesReset: vi.fn(async (which: ResetWhich) => {
+      games.resets.push(which)
+      return { ...(opts.resetCounts ?? { rounds: 0, guesses: 0, drawings: 0, streak: 0, pillows: 0 }) }
+    }),
     recipePhotoLinks: vi.fn(async (paths: string[]) => Object.fromEntries(paths.map((p) => [p, `https://photos.test/${p}`]))),
     admin: vi.fn(async (body: AdminAction): Promise<string | null> => {
       switch (body.action) {
@@ -362,5 +488,5 @@ export function fakeApi(opts: Options = {}) {
     }),
   } satisfies Api
 
-  return { api, setSession, list, book }
+  return { api, setSession, list, book, games }
 }
