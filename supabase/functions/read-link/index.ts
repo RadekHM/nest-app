@@ -39,12 +39,28 @@ async function readLink(link: string): Promise<LinkInfo> {
         'Accept-Language': 'en,nb;q=0.8',
       },
     })
-    if (!res.ok || !fetchable(res.url || url.href)) return NOTHING
-    if (!(res.headers.get('content-type') ?? '').includes('html')) return NOTHING
-    return readPage(await readSome(res, MAX_BYTES), res.url || url.href)
-  } catch {
+    const type = res.headers.get('content-type') ?? ''
+    if (!res.ok || !fetchable(res.url || url.href) || !type.includes('html')) {
+      note(url, `answered ${res.status} ${type || 'no type'}`)
+      return NOTHING
+    }
+    const html = await readSome(res, MAX_BYTES)
+    const info = readPage(html, res.url || url.href)
+    note(url, `${html.length} chars: name ${!!info.name}, image ${!!info.image}, price ${info.price !== null}`)
+    return info
+  } catch (e) {
+    note(url, `failed: ${e instanceof Error ? e.name : 'error'}`)
     return NOTHING
   }
+}
+
+/**
+ * One line in the function's log per page read, to see which shops don't
+ * answer. Only the shop's name, never the rest of the link: a link can give
+ * away a surprise.
+ */
+function note(url: URL, what: string) {
+  console.log(`read-link ${url.hostname}: ${what}`)
 }
 
 Deno.serve(async (req) => {

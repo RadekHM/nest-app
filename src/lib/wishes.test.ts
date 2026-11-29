@@ -29,6 +29,7 @@ import {
   giftsText,
   soonText,
   daysInMonth,
+  nameFromLink,
 } from './wishes'
 
 const ME = 'u-radek'
@@ -108,6 +109,24 @@ describe('reading what was typed', () => {
       link: 'https://www.xxl.no/sko/123',
       price: 1200,
     })
+  })
+
+  test('a link alone takes its name from the address when it can', () => {
+    const komplett =
+      'https://www.komplett.no/product/1345963/datautstyr/skrivereskannere/3d-printere/bambu-lab-p1s-combo-3d-skriver?queryid=28c7&utm_source=google'
+    expect(readWish(komplett)).toMatchObject({ name: 'Bambu lab p1s combo 3d skriver', link: komplett, guessed: true })
+    expect(readWish('Printer ' + komplett)).toMatchObject({ name: 'Printer', guessed: false })
+  })
+
+  test.each([
+    ['https://www.ikea.com/no/en/p/billy-bookcase-white-00263850/', 'billy bookcase white'],
+    ['https://www.amazon.de/Kindle-Paperwhite-Signature-Edition/dp/B0CFPJYX7P', 'Kindle Paperwhite Signature Edition'],
+    ['https://www.elkjop.no/product/tv/sony-bravia-7-65%C2%A8-k65xr70/779543', 'sony bravia 7 65¨ k65xr70'],
+    ['https://shop.no/vare/fin_lampe.html', 'fin lampe'],
+    ['https://www.xxl.no/p/1234567', null],
+    ['https://www.xxl.no/sko', null],
+  ])('%s is named %s', (link, name) => {
+    expect(nameFromLink(link)).toBe(name)
   })
 
   test('a chip tapped away leaves its words in the name', () => {

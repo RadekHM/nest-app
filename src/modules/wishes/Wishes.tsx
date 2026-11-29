@@ -356,8 +356,8 @@ interface AddedWish {
 
 /** What the shop page adds to what was typed: never overriding it. */
 function fromShop(read: NonNullable<ReturnType<typeof readWish>>, info: LinkInfo | null) {
-  // A pasted link alone is named after the shop until the page says better.
-  const placeholder = !!read.words.link && read.name.toLowerCase() === read.words.link.toLowerCase()
+  // A pasted link alone is named from its address until the page says better.
+  const placeholder = read.guessed
   return {
     name: placeholder && info?.name ? info.name : read.name,
     price: read.price ?? info?.price ?? null,
