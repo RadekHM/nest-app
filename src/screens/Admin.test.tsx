@@ -23,7 +23,7 @@ describe('run the nest', () => {
   test('members never see it', async () => {
     render(<App api={fakeApi({ loggedIn: true, me: { ...DIDEM } }).api} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Us' }))
-    await screen.findByRole('radiogroup', { name: 'Your bird' })
+    await screen.findByLabelText('Your name')
     expect(screen.queryByRole('button', { name: /Run the nest/ })).not.toBeInTheDocument()
   })
 
