@@ -7,6 +7,7 @@ import { useReady } from '../../lib/nest-context'
 import { readLocal, writeLocal } from '../../lib/storage'
 import { useToast } from '../../lib/toast-context'
 import {
+  addDays,
   dayLabel,
   dayOf,
   groupJobs,
@@ -18,7 +19,6 @@ import {
   tickChange,
   todayBlurb,
   todayCounts,
-  weekendOf,
   type Day,
   type Found,
   type GroupKey,
@@ -115,7 +115,6 @@ function TodoList({ listId }: { listId: string }) {
       <AddJob
         today={today}
         people={people}
-        byId={byId}
         onAdd={(fields) => list.add({ quantity: 1, unit: null, note: null, section: 'other', ...fields })}
       />
 
@@ -213,43 +212,54 @@ function TodoList({ listId }: { listId: string }) {
 function AddJob({
   today,
   people,
-  byId,
   onAdd,
 }: {
   today: Day
   people: Profile[]
-  byId: Map<string, Profile>
   onAdd: (fields: ReturnType<typeof jobFields> & { name: string }) => void
 }) {
   const [text, setText] = useState('')
   const [ignore, setIgnore] = useState<Found[]>([])
-  // A day from the quick buttons wins over one read from the words.
-  const [picked, setPicked] = useState<Day | null>(null)
+  // A day or person tapped below the box wins over one read from the words.
+  // undefined = not tapped; null = tapped off (no day, or either of us).
+  const [pickedDay, setPickedDay] = useState<Day | null | undefined>(undefined)
+  const [pickedWho, setPickedWho] = useState<string | null | undefined>(undefined)
   const input = useRef<HTMLInputElement>(null)
 
   const read = text.trim() ? readJob(text, today, people, ignore) : null
-  const due = picked ?? read?.due_on ?? null
-  const who = read?.assigned_to ? byId.get(read.assigned_to) : undefined
+  const due = pickedDay !== undefined ? pickedDay : (read?.due_on ?? null)
+  const who = pickedWho !== undefined ? pickedWho : (read?.assigned_to ?? null)
 
   const reset = () => {
     setText('')
     setIgnore([])
-    setPicked(null)
+    setPickedDay(undefined)
+    setPickedWho(undefined)
   }
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!read) return
-    onAdd({ name: read.name, ...jobFields(read), due_on: due })
+    onAdd({ name: read.name, ...jobFields(read), due_on: due, assigned_to: who })
     reset()
     input.current?.focus()
   }
 
-  const drop = (piece: Found) => {
-    if (piece === 'due' && picked) setPicked(null)
-    else setIgnore((list) => [...list, piece])
-    input.current?.focus()
+  // Tapping the chosen day again clears it. A day read from the words goes
+  // back into the name instead of being lost.
+  const chooseDay = (day: Day | null) => {
+    if (day !== null && day === due) day = null
+    if (day === null && read?.words.due && pickedDay === undefined) setIgnore((list) => [...list, 'due'])
+    setPickedDay(day)
   }
+
+  const chooseWho = (id: string | null) => {
+    if (id === null && read?.words.who && pickedWho === undefined) setIgnore((list) => [...list, 'who'])
+    setPickedWho(id)
+  }
+
+  const tomorrow = addDays(today, 1)
+  const otherDay = due !== null && due !== today && due !== tomorrow
 
   return (
     <form className="todos__add" onSubmit={submit}>
@@ -263,9 +273,9 @@ function AddJob({
           value={text}
           onChange={(e) => {
             setText(e.target.value)
-            if (!e.target.value.trim()) setIgnore([])
+            if (!e.target.value.trim()) reset()
           }}
-          placeholder="Add a job, like Fix the tap friday"
+          placeholder="Add a job, like Fix the tap"
           autoComplete="off"
           enterKeyHint="done"
           maxLength={120}
@@ -276,39 +286,64 @@ function AddJob({
       </div>
 
       {read && (
-        <div className="todos__reading" aria-label="What it understood">
-          {due && (
-            <Piece label={`Due ${dayLabel(due, today)}`} onDrop={() => drop('due')}>
-              <CalendarIcon /> {dayLabel(due, today)}
-            </Piece>
+        <div className="todos__choose pop-in">
+          <div className="todos__choose-row" role="group" aria-label="When">
+            <Pick on={due === today} onClick={() => chooseDay(today)}>
+              Today
+            </Pick>
+            <Pick on={due === tomorrow} onClick={() => chooseDay(tomorrow)}>
+              Tomorrow
+            </Pick>
+            <label className={`todo-pick todo-pick--date squish${otherDay ? ' todo-pick--on' : ''}`}>
+              <CalendarIcon />
+              {otherDay && due ? dayLabel(due, today) : <span className="visually-hidden">Pick a day</span>}
+              <input
+                type="date"
+                aria-label={otherDay && due ? `Due ${dayLabel(due, today)}. Pick another day` : 'Pick a day'}
+                min={today}
+                value={due ?? ''}
+                onChange={(e) => (e.target.value ? setPickedDay(e.target.value) : chooseDay(null))}
+              />
+            </label>
+          </div>
+
+          {people.length > 1 && (
+            <div className="todos__choose-row" role="group" aria-label="Who">
+              <Pick on={who === null} label="Either of us" onClick={() => chooseWho(null)}>
+                <span className="todo-row__pair" aria-hidden="true">
+                  {people.slice(0, 2).map((p) => (
+                    <BirdAvatar key={p.id} bird={p.avatar} size={22} decorative />
+                  ))}
+                </span>
+                Either
+              </Pick>
+              {people.map((p) => (
+                <Pick key={p.id} on={who === p.id} label={p.display_name} onClick={() => chooseWho(p.id)}>
+                  <BirdAvatar bird={p.avatar} size={22} decorative />
+                  {p.display_name}
+                </Pick>
+              ))}
+            </div>
           )}
+
           {read.repeat && (
-            <Piece label={repeatLabel(read.repeat.every, read.repeat.unit)} onDrop={() => drop('repeat')}>
-              <RepeatIcon /> {repeatLabel(read.repeat.every, read.repeat.unit)}
-            </Piece>
-          )}
-          {who && (
-            <Piece label={`For ${who.display_name}`} onDrop={() => drop('who')}>
-              <BirdAvatar bird={who.avatar} size={20} decorative /> {who.display_name}
-            </Piece>
-          )}
-          {!due && (
-            <>
-              <button type="button" className="todo-chip todo-chip--quiet squish" onClick={() => setPicked(today)}>
-                Today
-              </button>
-              <button type="button" className="todo-chip todo-chip--quiet squish" onClick={() => setPicked(weekendOf(today))}>
-                Weekend
-              </button>
-              <label className="todo-chip todo-chip--quiet todo-chip--pick squish">
-                Pick a day
-                <input type="date" aria-label="Pick a day" min={today} onChange={(e) => e.target.value && setPicked(e.target.value)} />
-              </label>
-            </>
+            <div className="todos__choose-row">
+              <Piece label={repeatLabel(read.repeat.every, read.repeat.unit)} onDrop={() => setIgnore((list) => [...list, 'repeat'])}>
+                <RepeatIcon /> {repeatLabel(read.repeat.every, read.repeat.unit)}
+              </Piece>
+            </div>
           )}
         </div>
       )}
     </form>
+  )
+}
+
+function Pick({ on, label, onClick, children }: { on: boolean; label?: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" className={`todo-pick squish${on ? ' todo-pick--on' : ''}`} aria-pressed={on} aria-label={label} onClick={onClick}>
+      {children}
+    </button>
   )
 }
 
