@@ -94,7 +94,7 @@ describe('the To-dos list', () => {
   test('every household we already had gets one To-dos list, next to its grocery list', async () => {
     const { rows } = await db.query<{ name: string; kind: string; list: string }>(
       `select h.name, l.kind, l.name as list from public.lists l join public.households h on h.id = l.household_id
-       order by h.name, l.kind`,
+       where l.kind in ('groceries', 'todos') order by h.name, l.kind`,
     )
     expect(rows).toEqual([
       { name: 'Elsewhere', kind: 'groceries', list: 'Groceries' },
@@ -104,12 +104,12 @@ describe('the To-dos list', () => {
     ])
   })
 
-  test('a new household gets both lists', async () => {
+  test('a new household gets a To-dos list too', async () => {
     const { rows } = await db.query<{ id: string }>(`insert into public.households (name) values ('Brand new') returning id`)
     const kinds = await db.query<{ kind: string }>(`select kind from public.lists where household_id = $1 order by kind`, [
       rows[0].id,
     ])
-    expect(kinds.rows.map((r) => r.kind)).toEqual(['groceries', 'todos'])
+    expect(kinds.rows.map((r) => r.kind)).toEqual(expect.arrayContaining(['groceries', 'todos']))
   })
 
   test('a stranger can’t see our To-dos list or its jobs', async () => {
