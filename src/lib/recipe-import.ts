@@ -27,7 +27,7 @@ export type ImportRequest = { action: 'photo'; photos: string[] } | { action: 'l
 
 /** What to tell Didem when an import doesn't work. */
 export const IMPORT_TROUBLE: Record<ImportReason, string> = {
-  not_set_up: "Reading photos isn't set up yet. Radek needs to add the key in Supabase.",
+  not_set_up: 'Reading photos is still being worked on, so it isn’t ready yet. Links to English recipe sites already work.',
   limit: "That's today's 40 imports used up. Try again tomorrow.",
   bad_link: "That link didn't open. Check it's the whole address of the recipe page.",
   no_recipe: "We couldn't find a recipe on that page.",
