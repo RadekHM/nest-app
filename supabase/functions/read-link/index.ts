@@ -9,7 +9,7 @@
 // Only signed-in people of the nest may call it. Pages are fetched with a
 // 5 second limit and at most 2 MB read; only public web addresses.
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { fetchable, NORGES_BANK_URL, parseNorgesBank, readPage, type LinkInfo } from './parse.ts'
+import { fetchable, NORGES_BANK_URL, parseNorgesBank, readPage, readSome, type LinkInfo } from './parse.ts'
 
 const TIMEOUT_MS = 5_000
 const MAX_BYTES = 2_000_000
@@ -24,30 +24,6 @@ const headers = {
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers })
 
 const NOTHING: LinkInfo = { name: null, image: null, price: null, currency: null }
-
-/** Reads at most `max` bytes of a response as text. */
-async function readSome(res: Response, max: number): Promise<string> {
-  const reader = res.body?.getReader()
-  if (!reader) return ''
-  const chunks: Uint8Array[] = []
-  let size = 0
-  while (size < max) {
-    const { done, value } = await reader.read()
-    if (done || !value) break
-    chunks.push(value)
-    size += value.length
-  }
-  await reader.cancel().catch(() => {})
-  const all = new Uint8Array(Math.min(size, max))
-  let at = 0
-  for (const c of chunks) {
-    const part = c.subarray(0, Math.min(c.length, all.length - at))
-    all.set(part, at)
-    at += part.length
-    if (at >= all.length) break
-  }
-  return new TextDecoder().decode(all)
-}
 
 async function readLink(link: string): Promise<LinkInfo> {
   const url = fetchable(link)

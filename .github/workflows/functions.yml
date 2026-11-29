@@ -1,8 +1,13 @@
 name: Deploy Edge Functions
 
-# Puts the read-link Edge Function (Wishes: shop pages and exchange rates)
-# live on Supabase when it changes on main. The admin function is managed
-# separately and isn't touched here.
+# Puts the read-link Edge Function (Wishes: shop pages and exchange rates) and
+# the import-recipe one (Recipes: photos and links) live on Supabase when
+# either changes on main. They share read-link/parse.ts, so both go out
+# together. The admin function is managed separately and isn't touched here.
+#
+# import-recipe also needs the ANTHROPIC_API_KEY secret, set in the Supabase
+# dashboard (Edge Functions, then Secrets). Until then it says "not set up"
+# for photos, and links work only for English pages with recipe data.
 #
 # Needs the SUPABASE_ACCESS_TOKEN repository secret: a personal access token
 # from https://supabase.com/dashboard/account/tokens. Without it the job
@@ -10,7 +15,7 @@ name: Deploy Edge Functions
 on:
   push:
     branches: [main]
-    paths: ['supabase/functions/read-link/**', '.github/workflows/functions.yml']
+    paths: ['supabase/functions/read-link/**', 'supabase/functions/import-recipe/**', '.github/workflows/functions.yml']
   workflow_dispatch:
 
 permissions:
@@ -44,3 +49,6 @@ jobs:
         # --use-api bundles on Supabase's side, so no Docker is needed here.
         # --yes answers the CLI's "deploy?" question, which it can't ask here.
         run: npx --yes supabase@3.4.0 functions deploy read-link --remote="$PROJECT_REF" --use-api --yes
+
+      - name: Deploy import-recipe
+        run: npx --yes supabase@3.4.0 functions deploy import-recipe --remote="$PROJECT_REF" --use-api --yes
