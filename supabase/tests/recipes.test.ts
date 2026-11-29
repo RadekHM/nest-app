@@ -96,6 +96,7 @@ describe('the Recipes switch', () => {
       { module_key: 'todos', enabled: false },
       { module_key: 'wishlists', enabled: false },
       { module_key: 'finances', enabled: false },
+      { module_key: 'games', enabled: false },
     ])
   })
 
@@ -352,6 +353,14 @@ describe('live sync', () => {
     const { rows } = await db.query<{ tablename: string }>(
       `select tablename from pg_publication_tables where pubname = 'supabase_realtime' order by tablename`,
     )
-    expect(rows.map((r) => r.tablename)).toEqual(['list_items', 'lists', 'recipe_cooked', 'recipe_hearts', 'recipes'])
+    expect(rows.map((r) => r.tablename)).toEqual([
+      'game_guesses',
+      'game_rounds',
+      'list_items',
+      'lists',
+      'recipe_cooked',
+      'recipe_hearts',
+      'recipes',
+    ])
   })
 })

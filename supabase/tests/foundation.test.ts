@@ -53,7 +53,7 @@ describe('new users', () => {
     const { rows } = await db.query<{ module_key: string; enabled: boolean }>(
       `select module_key, enabled from public.household_modules order by sort_order`,
     )
-    expect(rows.map((r) => r.module_key)).toEqual(['groceries', 'recipes', 'todos', 'wishlists', 'finances'])
+    expect(rows.map((r) => r.module_key)).toEqual(['groceries', 'recipes', 'todos', 'wishlists', 'finances', 'games'])
     expect(rows.every((r) => !r.enabled)).toBe(true)
   })
 })
@@ -121,7 +121,7 @@ describe('module switches', () => {
 
   test('members still see the switches', async () => {
     const { rows } = await asDidem(() => db.query(`select module_key from public.household_modules`))
-    expect(rows).toHaveLength(5)
+    expect(rows).toHaveLength(6)
   })
 
   test('members cannot add or remove modules', async () => {
