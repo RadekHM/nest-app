@@ -21,6 +21,7 @@ import type {
   RosterEntry,
   Tile,
 } from '../lib/champ'
+import type { NotifyLevel, PushDevice } from '../lib/push'
 import {
   MAX_WRONG,
   NO_STATS,
@@ -67,8 +68,15 @@ export function sessionFor(user: Profile, sessionId = 'session-1'): Session {
   return { access_token: token(sessionId), user: { id: user.id } } as unknown as Session
 }
 
+/** A made-up public push key, shaped like a real one. */
+export const PUSH_KEY = 'B' + 'A'.repeat(86)
+
 interface Options {
   me?: Profile
+  /** The push key the server hands out; null = push isn't set up yet. */
+  pushKey?: string | null
+  /** Notification choices already saved. */
+  prefs?: Record<string, NotifyLevel>
   loggedIn?: boolean
   enabled?: string[]
   deviceName?: string | null
@@ -270,6 +278,8 @@ export function fakeApi(opts: Options = {}) {
   const others: Profile[] = [RADEK, DIDEM].filter((p) => p.id !== me.id).map((p) => ({ ...p }))
   let householdName = 'Nest'
   let devices = (opts.devices ?? DEVICES).map((d) => ({ ...d }))
+  let pushDevices: string[] = []
+  const prefs: Record<string, NotifyLevel> = { ...opts.prefs }
 
   // The grocery list "on the server", and a switch to pretend there's no signal.
   const list = {
@@ -649,6 +659,20 @@ export function fakeApi(opts: Options = {}) {
       return { version, added: 0 }
     }),
     recipePhotoLinks: vi.fn(async (paths: string[]) => Object.fromEntries(paths.map((p) => [p, `https://photos.test/${p}`]))),
+    pushKey: vi.fn(async () => (opts.pushKey === undefined ? PUSH_KEY : opts.pushKey)),
+    savePushSubscription: vi.fn(async (sub: PushDevice) => {
+      pushDevices = [...pushDevices.filter((d) => d !== sub.endpoint), sub.endpoint]
+    }),
+    removePushSubscription: vi.fn(async (endpoint: string) => {
+      pushDevices = pushDevices.filter((d) => d !== endpoint)
+    }),
+    sendTestPush: vi.fn(async (endpoint: string) =>
+      pushDevices.includes(endpoint) ? null : "This phone isn't set up for notifications yet.",
+    ),
+    notificationPrefs: vi.fn(async () => ({ ...prefs })),
+    setNotificationPref: vi.fn(async (scope: string, level: NotifyLevel) => {
+      prefs[scope] = level
+    }),
     admin: vi.fn(async (body: AdminAction): Promise<string | null> => {
       switch (body.action) {
         case 'create_user':

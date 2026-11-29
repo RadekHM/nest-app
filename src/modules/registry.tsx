@@ -15,6 +15,16 @@ import { TodosBlurb } from './todos/TodosBlurb'
 import { Wishes } from './wishes/Wishes'
 import { WishesBlurb } from './wishes/WishesBlurb'
 
+/** One kind of event a module can notify about (see the push notifications plan). */
+export interface NotificationKind {
+  /** The module key, a dot and the kind: 'groceries.added'. */
+  kind: string
+  /** Plain words for Us → Notifications: 'When someone adds groceries'. */
+  label: string
+  /** now: time-sensitive; bundled: the usual; summary: only in the daily summary. */
+  level: 'now' | 'bundled' | 'summary'
+}
+
 export interface ModuleDef {
   key: string
   name: string
@@ -31,6 +41,8 @@ export interface ModuleDef {
    * page inside the module (#/m/recipes/<id>/edit gives ['<id>', 'edit']).
    */
   Screen?: (props: { sub: string[]; go: (to: Route) => void }) => ReactNode
+  /** What this module can notify about. Each person can switch the module off in Us. */
+  notifications?: NotificationKind[]
 }
 
 const svg = (ink: string, paths: ReactNode) => (

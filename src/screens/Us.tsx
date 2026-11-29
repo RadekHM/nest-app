@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { BirdAvatar } from '../components/birds'
+import { NotificationsPanel } from '../components/NotificationsPanel'
 import { BIRDS, BIRD_NAMES, type Bird } from '../lib/birds'
 import { useReady } from '../lib/nest-context'
 import type { Route } from '../lib/route'
@@ -105,6 +106,8 @@ export function Us({ go }: { go: (to: Route) => void }) {
         max={40}
         onSave={(name) => nameDevice(name).then(() => toast('Phone name saved'))}
       />
+
+      <NotificationsPanel />
 
       <section className="panel">
         <h2 className="panel__label">{household.name}</h2>
