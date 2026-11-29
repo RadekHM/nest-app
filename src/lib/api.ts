@@ -329,6 +329,55 @@ export const api = {
     return listOfKind('groceries')
   },
 
+  /**
+   * Our own shopping lists ("IKEA", "Pharmacy"), next to the main grocery
+   * list. They have kind 'shopping', so they stay out of grocery memory
+   * (suggestions and usuals) and Recipes keep adding to the main list.
+   */
+  async shoppingLists(): Promise<ListRow[]> {
+    const { data, error } = await supabase
+      .from('lists')
+      .select('id, name')
+      .eq('kind', 'shopping')
+      .is('archived_at', null)
+      .order('sort_order')
+      .order('created_at')
+    if (error) throw error
+    return data as ListRow[]
+  },
+
+  async createShoppingList(householdId: string, id: string, name: string, sortOrder: number): Promise<void> {
+    const { error } = await supabase
+      .from('lists')
+      .insert({ id, household_id: householdId, kind: 'shopping', name, sort_order: sortOrder })
+    if (error) throw error
+  },
+
+  async renameList(id: string, name: string): Promise<void> {
+    const { error } = await supabase.from('lists').update({ name }).eq('id', id)
+    if (error) throw error
+  },
+
+  /** Lists are put away rather than deleted, so Undo can bring one back whole. */
+  async archiveList(id: string, archived: boolean): Promise<void> {
+    const { error } = await supabase
+      .from('lists')
+      .update({ archived_at: archived ? new Date().toISOString() : null })
+      .eq('id', id)
+    if (error) throw error
+  },
+
+  /** How many things are still to get on each of these lists. */
+  async countsToGet(listIds: string[]): Promise<Record<string, number>> {
+    const { data, error } = await supabase.from('list_items').select('list_id, quantity, got').in('list_id', listIds)
+    if (error) throw error
+    const counts: Record<string, number> = Object.fromEntries(listIds.map((id) => [id, 0]))
+    for (const row of data as { list_id: string; quantity: number; got: number }[]) {
+      if (row.got < row.quantity) counts[row.list_id] = (counts[row.list_id] ?? 0) + 1
+    }
+    return counts
+  },
+
   /** The household's To-dos list, which the database creates for us. */
   todoList(): Promise<ListRow> {
     return listOfKind('todos')

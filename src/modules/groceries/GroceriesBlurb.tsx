@@ -5,7 +5,7 @@ import { readLocal } from '../../lib/storage'
 
 const toGet = (items: { got: number; quantity: number }[]) => items.filter((i) => i.got < i.quantity).length
 
-/** The Home card line: how many things are on the list right now. */
+/** The Home card line: how many things are left to get, across all our lists. */
 export function GroceriesBlurb() {
   const { api } = useReady()
   const [count, setCount] = useState<number | null>(() => {
@@ -15,11 +15,10 @@ export function GroceriesBlurb() {
 
   useEffect(() => {
     let alive = true
-    api
-      .groceryList()
-      .then((list) => api.listItems(list.id))
+    Promise.all([api.groceryList(), api.shoppingLists()])
+      .then(([main, own]) => api.countsToGet([main.id, ...own.map((l) => l.id)]))
       .then(
-        (items) => alive && setCount(toGet(items)),
+        (counts) => alive && setCount(Object.values(counts).reduce((sum, n) => sum + n, 0)),
         () => {
           // No signal: keep the number from last time.
         },

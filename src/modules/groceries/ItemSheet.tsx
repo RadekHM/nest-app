@@ -5,11 +5,14 @@ import type { ItemPatch, ListItem } from '../../lib/live-list'
 /** Tap an item to fix its name or amount, add a note, or move it to another section. */
 export function ItemSheet({
   item,
+  showSections = true,
   onSave,
   onRemove,
   onClose,
 }: {
   item: ListItem
+  /** Our own lists have no shop sections. */
+  showSections?: boolean
   onSave: (patch: ItemPatch) => void
   onRemove: () => void
   onClose: () => void
@@ -66,22 +69,24 @@ export function ItemSheet({
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Like: the lactose-free one" maxLength={200} />
         </label>
 
-        <fieldset className="field sheet__sections">
-          <legend>Section</legend>
-          <div className="groceries__chips">
-            {SECTIONS.map((s) => (
-              <button
-                key={s.key}
-                type="button"
-                className={`grocery-chip squish${s.key === section ? ' grocery-chip--on' : ''}`}
-                aria-pressed={s.key === section}
-                onClick={() => setSection(s.key)}
-              >
-                {s.name}
-              </button>
-            ))}
-          </div>
-        </fieldset>
+        {showSections && (
+          <fieldset className="field sheet__sections">
+            <legend>Section</legend>
+            <div className="groceries__chips">
+              {SECTIONS.map((s) => (
+                <button
+                  key={s.key}
+                  type="button"
+                  className={`grocery-chip squish${s.key === section ? ' grocery-chip--on' : ''}`}
+                  aria-pressed={s.key === section}
+                  onClick={() => setSection(s.key)}
+                >
+                  {s.name}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
 
         <div className="sheet__actions">
           <button

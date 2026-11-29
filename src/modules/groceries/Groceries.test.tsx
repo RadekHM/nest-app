@@ -145,3 +145,100 @@ describe('the Home card', () => {
     await waitFor(() => expect(card).toHaveTextContent('2 things to get'))
   })
 })
+
+describe('our own lists', () => {
+  const IKEA = { id: 'list-ikea', name: 'IKEA' }
+
+  function openWithIkea() {
+    window.location.hash = '#/m/groceries'
+    const fake = fakeApi({
+      loggedIn: true,
+      enabled: ['groceries'],
+      shopping: [IKEA],
+      items: [itemRow('Milk', { section: 'dairy' }), itemRow('Lamp', { list_id: IKEA.id }), itemRow('Hooks', { list_id: IKEA.id, quantity: 4 })],
+    })
+    fake.list.memory = [{ name_key: 'coffee', name: 'Coffee', section: 'dry_goods', times_added: 4, last_added_at: '2026-11-20T10:00:00Z' }]
+    render(<App api={fake.api} />)
+    return fake
+  }
+
+  const tab = (name: RegExp) => within(screen.getByRole('navigation', { name: 'Lists' })).getByRole('button', { name })
+
+  test('each list has a tab with what is left on it', async () => {
+    openWithIkea()
+    await screen.findByText('1 thing to get')
+    await waitFor(() => expect(tab(/^IKEA/)).toHaveTextContent('IKEA2'))
+    expect(tab(/^Groceries/)).toHaveAttribute('aria-current', 'page')
+  })
+
+  test('our own list is a plain checklist without shop sections or usuals', async () => {
+    const { list } = openWithIkea()
+    await screen.findByRole('region', { name: 'Usuals' })
+    fireEvent.click(tab(/^IKEA/))
+    expect(await screen.findByRole('heading', { name: 'IKEA' })).toBeInTheDocument()
+    expect(await screen.findByText('2 things to get')).toBeInTheDocument()
+    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['To get'])
+
+    type('2 frames')
+    submit()
+    await waitFor(() => expect(list.items.find((i) => i.name === 'Frames')).toMatchObject({ list_id: IKEA.id, section: 'other', quantity: 2 }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Lamp' }))
+    expect(within(screen.getByRole('dialog')).queryByText('Section')).not.toBeInTheDocument()
+  })
+
+  test('the phone remembers which list was open', async () => {
+    openWithIkea()
+    fireEvent.click(await screen.findByRole('button', { name: /^IKEA/ }))
+    expect(window.localStorage.getItem('nest.groceries.current')).toBe(IKEA.id)
+  })
+
+  test('a new list opens straight away', async () => {
+    const { api } = openWithIkea()
+    await screen.findByText('1 thing to get')
+    fireEvent.click(tab(/New list/))
+    const sheet = screen.getByRole('dialog', { name: 'New list' })
+    fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: '  Pharmacy ' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Create' }))
+    expect(await screen.findByRole('heading', { name: 'Pharmacy' })).toBeInTheDocument()
+    expect(api.createShoppingList).toHaveBeenCalledWith('hh', expect.any(String), 'Pharmacy', 2)
+    expect(await screen.findByText('Nothing on this list')).toBeInTheDocument()
+  })
+
+  test('a list can be renamed, and removed with Undo', async () => {
+    const { api } = openWithIkea()
+    fireEvent.click(await screen.findByRole('button', { name: /^IKEA/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Change IKEA' }))
+    const sheet = screen.getByRole('dialog', { name: 'Change IKEA' })
+    fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: 'IKEA Furuset' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('heading', { name: 'IKEA Furuset' })).toBeInTheDocument()
+    expect(api.renameList).toHaveBeenCalledWith(IKEA.id, 'IKEA Furuset')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change IKEA Furuset' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove list' }))
+    expect(await screen.findByRole('heading', { name: 'Groceries' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^IKEA/ })).not.toBeInTheDocument()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+    expect(await screen.findByRole('heading', { name: 'IKEA Furuset' })).toBeInTheDocument()
+    expect(api.archiveList).toHaveBeenLastCalledWith(IKEA.id, false)
+  })
+
+  test('the main list cannot be renamed or removed', async () => {
+    openWithIkea()
+    await screen.findByText('1 thing to get')
+    expect(screen.queryByRole('button', { name: /^Change/ })).not.toBeInTheDocument()
+  })
+
+  test('the Home card adds up every list', async () => {
+    const fake = fakeApi({
+      loggedIn: true,
+      enabled: ['groceries'],
+      shopping: [IKEA],
+      items: [itemRow('Milk'), itemRow('Lamp', { list_id: IKEA.id }), itemRow('Hooks', { list_id: IKEA.id })],
+    })
+    render(<App api={fake.api} />)
+    const card = await screen.findByRole('button', { name: 'Groceries' })
+    await waitFor(() => expect(card).toHaveTextContent('3 things to get'))
+  })
+})

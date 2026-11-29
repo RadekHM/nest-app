@@ -2,7 +2,7 @@
 // Supabase. It records calls and lets a test log someone in or out.
 import type { Session } from '@supabase/supabase-js'
 import { vi } from 'vitest'
-import type { AdminAction, Api, BookHandlers, GameHandlers, ClaimOp, DeviceRow, LinkInfo, LiveHandlers, MemoryRow, NestData, Occasion, Profile, Rates, WishClaim } from '../lib/api'
+import type { AdminAction, Api, ListRow, BookHandlers, GameHandlers, ClaimOp, DeviceRow, LinkInfo, LiveHandlers, MemoryRow, NestData, Occasion, Profile, Rates, WishClaim } from '../lib/api'
 import { applyOp, NO_JOB_FIELDS, NO_WISH_FIELDS, SendError, type ListItem, type ListOp } from '../lib/live-list'
 import { applyClaimOp } from '../lib/useClaims'
 import { applyBookOp, NEW_RECIPE, type Book, type BookOp, type Recipe } from '../lib/recipe-book'
@@ -84,6 +84,8 @@ interface Options {
   loadFails?: boolean
   devices?: DeviceRow[]
   items?: ListItem[]
+  /** Our own shopping lists next to the main grocery list. */
+  shopping?: ListRow[]
   book?: Partial<Book>
   claims?: WishClaim[]
   occasions?: Occasion[]
@@ -293,6 +295,8 @@ export function fakeApi(opts: Options = {}) {
     claimsSent: [] as ClaimOp[],
     occasions: (opts.occasions ?? []).map((o) => ({ ...o })),
     rates: { ...(opts.rates ?? {}) } as Rates,
+    shopping: (opts.shopping ?? []).map((l) => ({ ...l })),
+    archived: [] as ListRow[],
   }
 
   // The recipe book "on the server".
@@ -450,10 +454,29 @@ export function fakeApi(opts: Options = {}) {
       if (list.offline) return { ok: false, reason: 'offline' }
       return opts.importAnswer ?? { ok: false, reason: 'no_recipe' }
     }),
-    listItems: vi.fn(async () => {
+    listItems: vi.fn(async (listId: string) => {
       if (list.offline) throw new Error('offline')
-      return list.items.map((i) => ({ ...i }))
+      return list.items.filter((i) => i.list_id === listId).map((i) => ({ ...i }))
     }),
+    shoppingLists: vi.fn(async () => list.shopping.map((l) => ({ ...l }))),
+    createShoppingList: vi.fn(async (_hh: string, id: string, name: string) => {
+      list.shopping.push({ id, name })
+    }),
+    renameList: vi.fn(async (id: string, name: string) => {
+      for (const l of list.shopping) if (l.id === id) l.name = name
+    }),
+    archiveList: vi.fn(async (id: string, archived: boolean) => {
+      if (archived) {
+        list.archived.push(...list.shopping.filter((l) => l.id === id))
+        list.shopping = list.shopping.filter((l) => l.id !== id)
+      } else {
+        list.shopping.push(...list.archived.filter((l) => l.id === id))
+        list.archived = list.archived.filter((l) => l.id !== id)
+      }
+    }),
+    countsToGet: vi.fn(async (ids: string[]) =>
+      Object.fromEntries(ids.map((id) => [id, list.items.filter((i) => i.list_id === id && i.got < i.quantity).length])),
+    ),
     groceryMemory: vi.fn(async () => list.memory.map((m) => ({ ...m }))),
     forgetGrocery: vi.fn(async (key: string) => {
       list.memory = list.memory.filter((m) => m.name_key !== key)
