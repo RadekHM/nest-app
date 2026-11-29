@@ -15,14 +15,22 @@ import { TodosBlurb } from './todos/TodosBlurb'
 import { Wishes } from './wishes/Wishes'
 import { WishesBlurb } from './wishes/WishesBlurb'
 
-/** One kind of event a module can notify about (see the push notifications plan). */
+/**
+ * One kind of event a module can notify about (see the push notifications
+ * plan). The database trigger that queues it uses the same kind and level,
+ * so keep the two in step.
+ */
 export interface NotificationKind {
   /** The module key, a dot and the kind: 'groceries.added'. */
   kind: string
-  /** Plain words for Us → Notifications: 'When someone adds groceries'. */
+  /** Plain words for Us → Notifications: 'A job for you'. */
   label: string
-  /** now: time-sensitive; bundled: the usual; summary: only in the daily summary. */
-  level: 'now' | 'bundled' | 'summary'
+  /**
+   * now: right away; bundled: joined with others after a few quiet minutes;
+   * summary: in the 22:00 push; morning: in the 10:00 push (so it's only on
+   * or off).
+   */
+  level: 'now' | 'bundled' | 'summary' | 'morning'
 }
 
 export interface ModuleDef {
@@ -101,6 +109,13 @@ export const MODULES: ModuleDef[] = [
     blurb: 'Jobs around the house',
     Blurb: TodosBlurb,
     Screen: Todos,
+    notifications: [
+      { kind: 'todos.assigned', label: 'A job for you', level: 'now' },
+      { kind: 'todos.turn', label: 'Your turn on a chore', level: 'now' },
+      { kind: 'todos.today', label: "Today's jobs, at 10:00", level: 'morning' },
+      { kind: 'todos.added', label: 'A job for either of us', level: 'summary' },
+      { kind: 'todos.finished', label: 'A job you added is done', level: 'summary' },
+    ],
     tint: 'var(--peach)',
     ink: 'var(--peach-ink)',
     icon: svg(

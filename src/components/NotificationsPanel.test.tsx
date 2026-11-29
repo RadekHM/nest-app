@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import App from '../App'
 import { fakeApi, PUSH_KEY } from '../test/fakeApi'
@@ -126,6 +126,45 @@ describe('notifications in Us', () => {
     expect(groceries).toHaveAttribute('aria-checked', 'false')
     expect(api.setNotificationPref).toHaveBeenCalledWith('groceries', 'off')
     expect(await screen.findByText('No more notifications from Groceries')).toBeInTheDocument()
+  })
+
+  test('a module folds open to choose each kind: On, Evening or Off', async () => {
+    browserPush()
+    const { api } = fakeApi({ loggedIn: true, enabled: ['todos'], prefs: { 'todos.finished': 'off' } })
+    await openUs(api)
+    await waitFor(() => expect(screen.getByText('4 of 5 on')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Choose what To-dos tells you' }))
+
+    const forYou = screen.getByRole('radiogroup', { name: 'A job for you' })
+    expect(within(forYou).getByRole('radio', { name: 'On' })).toHaveAttribute('aria-checked', 'true')
+    const either = screen.getByRole('radiogroup', { name: 'A job for either of us' })
+    expect(within(either).getByRole('radio', { name: 'Evening' })).toHaveAttribute('aria-checked', 'true')
+    const done = screen.getByRole('radiogroup', { name: 'A job you added is done' })
+    expect(within(done).getByRole('radio', { name: 'Off' })).toHaveAttribute('aria-checked', 'true')
+    // The 10:00 push is at a fixed time, so it's only on or off.
+    const today = screen.getByRole('radiogroup', { name: "Today's jobs, at 10:00" })
+    expect(within(today).queryByRole('radio', { name: 'Evening' })).not.toBeInTheDocument()
+
+    fireEvent.click(within(forYou).getByRole('radio', { name: 'Evening' }))
+    expect(within(forYou).getByRole('radio', { name: 'Evening' })).toHaveAttribute('aria-checked', 'true')
+    expect(api.setNotificationPref).toHaveBeenCalledWith('todos.assigned', 'summary')
+  })
+
+  test('a switched-off module hides its choices', async () => {
+    browserPush()
+    const { api } = fakeApi({ loggedIn: true, enabled: ['todos'], prefs: { todos: 'off' } })
+    await openUs(api)
+    await waitFor(() =>
+      expect(screen.getByRole('switch', { name: 'Notifications from To-dos' })).toHaveAttribute('aria-checked', 'false'),
+    )
+    expect(screen.queryByRole('button', { name: 'Choose what To-dos tells you' })).not.toBeInTheDocument()
+  })
+
+  test('Nest tells the queue it is open, so it does not push what you can see', async () => {
+    browserPush()
+    const { api } = fakeApi({ loggedIn: true })
+    await openUs(api)
+    await waitFor(() => expect(api.nestIsOpen).toHaveBeenCalled())
   })
 
   test('the push key reaches the browser as 65 bytes', async () => {

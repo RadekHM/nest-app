@@ -987,6 +987,12 @@ export const api = {
     if (error) throw error
   },
 
+  /** Tells the notification queue Nest is on your screen, so it doesn't push what you can see. */
+  async nestIsOpen(): Promise<void> {
+    const { error } = await supabase.rpc('nest_is_open')
+    if (error) throw error
+  },
+
   async admin(body: AdminAction): Promise<string | null> {
     const { error } = await supabase.functions.invoke('admin', { body })
     if (!error) return null
