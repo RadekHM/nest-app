@@ -67,7 +67,8 @@ jobs:
           JS
           # Hide the private key in case anything ever echoes it.
           echo "::add-mask::$(grep '^VAPID_PRIVATE_KEY=' "$file" | cut -d= -f2-)"
-          npx --yes supabase@3.4.0 secrets set --remote="$PROJECT_REF" --env-file "$file"
+          # --yes answers the CLI's "set secrets?" question, which it can't ask here.
+          npx --yes supabase@3.4.0 secrets set --remote="$PROJECT_REF" --env-file "$file" --yes
           public=$(grep '^VAPID_PUBLIC_KEY=' "$file" | cut -d= -f2-)
           rm -f "$file"
           {
