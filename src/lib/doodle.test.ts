@@ -16,6 +16,7 @@ import {
   replayAt,
   saveDraft,
   simplify,
+  steady,
   toBoard,
   undo,
   type Painter,
@@ -44,6 +45,12 @@ describe('points on the board', () => {
     const s = { c: '#000000', w: 6, p: [100, 100] }
     expect(addPoint(s, 101, 101)).toBe(s)
     expect(addPoint(s, 103, 100).p).toEqual([100, 100, 103, 100])
+  })
+
+  test('a wobbly finger is steadied: the next point goes half way to it', () => {
+    const s = { c: '#000000', w: 6, p: [100, 100] }
+    expect(steady(s, 120, 140)).toEqual([110, 120])
+    expect(steady({ ...s, p: [] }, 120, 140)).toEqual([120, 140])
   })
 })
 

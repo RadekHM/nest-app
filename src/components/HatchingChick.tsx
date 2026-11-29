@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import './HatchingChick.css'
 
 const SHOW_MS = 1800
@@ -13,7 +14,10 @@ export function HatchingChick({ message = 'All done!', onDone }: { message?: str
     return () => window.clearTimeout(timer)
   }, [onDone])
 
-  return (
+  // In a portal: the screens' entry animation leaves a transform behind, and
+  // inside that a fixed overlay sticks to the page instead of the screen, so on
+  // a long page it hatched out of sight at the bottom.
+  return createPortal(
     <div className="hatch" role="status" onClick={onDone}>
       <svg className="hatch__art" width="160" height="160" viewBox="0 0 160 160" aria-hidden="true">
         <ellipse cx="80" cy="150" rx="46" ry="6" fill="rgba(35, 48, 42, 0.12)" />
@@ -43,6 +47,7 @@ export function HatchingChick({ message = 'All done!', onDone }: { message?: str
         </g>
       </svg>
       <p className="hatch__bubble">{message}</p>
-    </div>
+    </div>,
+    document.body,
   )
 }

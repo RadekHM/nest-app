@@ -9,6 +9,7 @@ import {
   clearBoard,
   loadDraft,
   saveDraft,
+  steady,
   toBoard,
   undo,
   type Board,
@@ -28,8 +29,11 @@ export function DrawPad({ roundId, onChange }: { roundId: string; onChange: (str
   const [colour, setColour] = useState(PALETTE[0].hex)
   const [brush, setBrush] = useState(BRUSHES[1].width)
   const [erasing, setErasing] = useState(false)
-  const live = useRef<{ pointer: number; stroke: Stroke } | null>(null)
-  const { wrapRef, canvasRef, draw } = usePaper()
+  // The stroke under the finger, and where the finger really is (the stroke
+  // trails it a little to keep the line steady).
+  const live = useRef<{ pointer: number; stroke: Stroke; at: [number, number] } | null>(null)
+  const frame = useRef(0)
+  const { wrapRef, canvasRef, draw, drawLive } = usePaper()
   // The parent's callback, kept in a ref so a new function on every render
   // doesn't count as a change to the drawing.
   const changed = useRef(onChange)
@@ -37,7 +41,16 @@ export function DrawPad({ roundId, onChange }: { roundId: string; onChange: (str
     changed.current = onChange
   })
 
-  const showing = (extra?: Stroke) => (extra ? [...board.strokes, extra] : board.strokes)
+  // Paint the live stroke once per screen refresh, however many points arrive.
+  function showLive() {
+    if (frame.current) return
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0
+      if (live.current) drawLive(live.current.stroke)
+    })
+  }
+
+  useEffect(() => () => cancelAnimationFrame(frame.current), [])
 
   useEffect(() => {
     draw(board.strokes)
@@ -53,8 +66,8 @@ export function DrawPad({ roundId, onChange }: { roundId: string; onChange: (str
     e.currentTarget.setPointerCapture?.(e.pointerId)
     const [x, y] = point(e)
     const stroke = { c: erasing ? ERASER : colour, w: erasing ? brush * 2 : brush, p: [x, y] }
-    live.current = { pointer: e.pointerId, stroke }
-    draw(showing(stroke))
+    live.current = { pointer: e.pointerId, stroke, at: [x, y] }
+    showLive()
   }
 
   function move(e: ReactPointerEvent<HTMLCanvasElement>) {
@@ -65,21 +78,24 @@ export function DrawPad({ roundId, onChange }: { roundId: string; onChange: (str
     const events = e.nativeEvent.getCoalescedEvents?.() ?? []
     const rect = e.currentTarget.getBoundingClientRect()
     let stroke = now.stroke
+    let at = now.at
     for (const ev of events.length ? events : [e]) {
-      const [x, y] = toBoard(ev.clientX, ev.clientY, rect)
-      stroke = addPoint(stroke, x, y)
+      at = toBoard(ev.clientX, ev.clientY, rect)
+      stroke = addPoint(stroke, ...steady(stroke, at[0], at[1]))
     }
-    if (stroke !== now.stroke) {
-      live.current = { ...now, stroke }
-      draw(showing(stroke))
-    }
+    live.current = { ...now, stroke, at }
+    if (stroke !== now.stroke) showLive()
   }
 
   function up(e: ReactPointerEvent<HTMLCanvasElement>) {
     const now = live.current
     if (!now || now.pointer !== e.pointerId) return
     live.current = null
-    setBoard((b) => addStroke(b, now.stroke))
+    cancelAnimationFrame(frame.current)
+    frame.current = 0
+    // The line ends where the finger lifted.
+    const stroke = addPoint(now.stroke, now.at[0], now.at[1])
+    setBoard((b) => addStroke(b, stroke))
   }
 
   const empty = board.strokes.length === 0

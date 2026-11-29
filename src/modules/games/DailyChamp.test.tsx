@@ -82,13 +82,13 @@ describe('Daily Champ', () => {
     expect(ids[0]).toBe(ids[1])
   })
 
-  test('hints open after 5, 8 and 11 guesses, and say what they are', async () => {
+  test('hints open after 6, 12 and 18 guesses, and say what they are', async () => {
     const fake = open('#/m/games/champ', {
-      champ: { me: { player: RADEK.id, started: true, solved: false, guesses: 5 } },
+      champ: { me: { player: RADEK.id, started: true, solved: false, guesses: 6 } },
     })
     const hints = await screen.findByRole('list', { name: 'Hints' })
-    expect(hints).toHaveTextContent('in 3 more guesses')
     expect(hints).toHaveTextContent('in 6 more guesses')
+    expect(hints).toHaveTextContent('in 12 more guesses')
     fireEvent.click(within(hints).getByRole('button', { name: /Title/ }))
     await waitFor(() => expect(screen.getByRole('list', { name: 'Hints' })).toHaveTextContent('the Nine-Tailed Fox'))
     expect(fake.api.champHint).toHaveBeenCalledWith('champ-1', 'title')

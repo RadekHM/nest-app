@@ -115,9 +115,9 @@ export interface ChampRef {
 
 export type HintKey = 'title' | 'lore' | 'letter'
 export const HINTS: { key: HintKey; name: string; after: number }[] = [
-  { key: 'title', name: 'Title', after: 5 },
-  { key: 'lore', name: 'A lore fact', after: 8 },
-  { key: 'letter', name: 'First letter', after: 11 },
+  { key: 'title', name: 'Title', after: 6 },
+  { key: 'lore', name: 'A lore fact', after: 12 },
+  { key: 'letter', name: 'First letter', after: 18 },
 ]
 
 /** One player's side of a day. Before I've solved it, the other's is only started and solved. */

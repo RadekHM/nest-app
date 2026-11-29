@@ -30,14 +30,15 @@ function setup(roundId = 'r1') {
 }
 
 describe('the drawing board', () => {
-  test('a finger stroke becomes a stroke on the 1000 x 1000 board', () => {
+  test('a finger stroke becomes a steadied stroke on the 1000 x 1000 board, ending where the finger lifts', () => {
     const { latest } = setup()
     stroke(board(), [
       [40, 40],
       [200, 200],
       [360, 40],
     ])
-    expect(latest()).toEqual([{ c: '#23302a', w: 14, p: [100, 100, 500, 500, 900, 100] }])
+    // Each point goes half way from the last one towards the finger.
+    expect(latest()).toEqual([{ c: '#23302a', w: 14, p: [100, 100, 300, 300, 600, 200, 900, 100] }])
   })
 
   test('colour and brush are used for the next stroke', () => {
@@ -71,7 +72,7 @@ describe('the drawing board', () => {
     fireEvent.pointerMove(canvas, { pointerId: 1, clientX: 100, clientY: 0, pointerType: 'touch' })
     fireEvent.pointerUp(canvas, { pointerId: 2, pointerType: 'touch' })
     fireEvent.pointerUp(canvas, { pointerId: 1, pointerType: 'touch' })
-    expect(latest()).toEqual([{ c: '#23302a', w: 14, p: [0, 0, 250, 0] }])
+    expect(latest()).toEqual([{ c: '#23302a', w: 14, p: [0, 0, 125, 0, 250, 0] }])
   })
 
   test('undo and clear', () => {
