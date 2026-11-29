@@ -41,6 +41,8 @@ export interface ReadWish {
   link: string | null
   /** The words each piece was read from, to show on its chip. */
   words: Partial<Record<Found, string>>
+  /** Only a link was given, so the name is a guess the shop's page can replace. */
+  guessed: boolean
 }
 
 const URL_PATTERN = /(?:^|\s)(https?:\/\/[^\s]+)/i
@@ -154,12 +156,43 @@ export function readWish(text: string, ignore: Found[] = []): ReadWish | null {
     }
   }
 
-  if (!rest && link) rest = shopName(link) ?? 'Something nice'
+  const guessed = !rest && !!link
+  if (!rest && link) rest = nameFromLink(link) ?? shopName(link) ?? 'Something nice'
   if (!rest) return null
   // "iPhone" keeps its small i; "running shoes" gets a capital.
   const first = rest.split(' ')[0]
   const name = /[A-Z]/.test(first.slice(1)) ? rest : rest.charAt(0).toUpperCase() + rest.slice(1)
-  return { name: name.slice(0, 80), price, currency, link, words }
+  return { name: name.slice(0, 80), price, currency, link, words, guessed }
+}
+
+/**
+ * Most shops put the product's name in the address:
+ * ".../3d-printere/bambu-lab-p1s-combo-3d-skriver?..." → "bambu lab p1s combo 3d skriver".
+ * Takes the last part of the path that reads like words, without long
+ * product numbers. Null when nothing does, like "/p/12345".
+ */
+export function nameFromLink(link: string): string | null {
+  let parts: string[]
+  try {
+    parts = new URL(link).pathname.split('/')
+  } catch {
+    return null
+  }
+  for (const part of parts.reverse()) {
+    let text: string
+    try {
+      text = decodeURIComponent(part)
+    } catch {
+      text = part
+    }
+    const words = text
+      .replace(/\.(html?|aspx?|php)$/i, '')
+      .split(/[-_+\s]+/)
+      // Product numbers and codes like 00263850 or B0CX23V2ZK.
+      .filter((w) => w && !/^\d{5,}$/.test(w) && !(/\d/.test(w) && /[a-z]/i.test(w) && w.length >= 8))
+    if (words.length >= 2 && words.some((w) => /\p{L}{3,}/u.test(w))) return words.join(' ').slice(0, 80)
+  }
+  return null
 }
 
 /** "https://www.xxl.no/sko/…" → "xxl.no". */
