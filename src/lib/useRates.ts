@@ -12,16 +12,21 @@ export function useRates(): Rates {
   const [rates, setRates] = useState<Rates>(() => readJson<Rates>(RATES_KEY, {}))
   useEffect(() => {
     let alive = true
-    api.exchangeRates().then(
-      (fresh) => {
-        if (!Object.keys(fresh).length) return
-        writeLocal(RATES_KEY, JSON.stringify(fresh))
-        if (alive) setRates(fresh)
-      },
-      () => {
-        // No signal: keep the rates from last time.
-      },
-    )
+    // Ask for today's rates first (a no-op when they're fresh), then read them.
+    api
+      .refreshRates()
+      .catch(() => {})
+      .then(() => api.exchangeRates())
+      .then(
+        (fresh) => {
+          if (!Object.keys(fresh).length) return
+          writeLocal(RATES_KEY, JSON.stringify(fresh))
+          if (alive) setRates(fresh)
+        },
+        () => {
+          // No signal: keep the rates from last time.
+        },
+      )
     return () => {
       alive = false
     }

@@ -2,7 +2,7 @@
 // Supabase. It records calls and lets a test log someone in or out.
 import type { Session } from '@supabase/supabase-js'
 import { vi } from 'vitest'
-import type { AdminAction, Api, BookHandlers, ClaimOp, DeviceRow, LiveHandlers, MemoryRow, NestData, Profile, Rates, WishClaim } from '../lib/api'
+import type { AdminAction, Api, BookHandlers, ClaimOp, DeviceRow, LinkInfo, LiveHandlers, MemoryRow, NestData, Profile, Rates, WishClaim } from '../lib/api'
 import { applyOp, NO_JOB_FIELDS, NO_WISH_FIELDS, SendError, type ListItem, type ListOp } from '../lib/live-list'
 import { applyClaimOp } from '../lib/useClaims'
 import { applyBookOp, NEW_RECIPE, type Book, type BookOp, type Recipe } from '../lib/recipe-book'
@@ -51,6 +51,8 @@ interface Options {
   book?: Partial<Book>
   claims?: WishClaim[]
   rates?: Rates
+  /** What reading a link finds, by link. */
+  pages?: Record<string, LinkInfo>
 }
 
 export const LIST_ID = 'list-1'
@@ -235,6 +237,8 @@ export function fakeApi(opts: Options = {}) {
       }
     }),
     exchangeRates: vi.fn(async () => ({ ...list.rates })),
+    refreshRates: vi.fn(async () => {}),
+    readLink: vi.fn(async (url: string): Promise<LinkInfo | null> => (list.offline ? null : (opts.pages?.[url] ?? null))),
     listItems: vi.fn(async () => {
       if (list.offline) throw new Error('offline')
       return list.items.map((i) => ({ ...i }))

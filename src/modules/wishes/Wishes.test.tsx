@@ -7,16 +7,21 @@ import { claimRow, DIDEM, fakeApi, itemRow, RADEK } from '../../test/fakeApi'
 
 const wish = (name: string, extra: Partial<ListItem> = {}) => itemRow(name, { added_by: RADEK.id, ...extra })
 
+const SOFA_PAGE = 'https://www.bohus.no/lisa-sofa'
+const PAGES = {
+  [SOFA_PAGE]: { name: 'Lisa corner sofa', image: 'https://cdn.bohus.no/lisa.jpg', price: 12990, currency: 'NOK' as const },
+}
+
 function open(
   items: ListItem[] = [
     wish('Sofa', { love: 3, rank: 1, price: 12000, currency: 'NOK' }),
     wish('Rug', { love: 2, rank: 1, price: 100, currency: 'EUR' }),
     wish('Lamp', { love: 2, rank: 2 }),
   ],
-  opts: { claims?: WishClaim[]; me?: Profile; rates?: Rates } = {},
+  opts: { claims?: WishClaim[]; me?: Profile; rates?: Rates; pages?: typeof PAGES } = {},
 ) {
   window.location.hash = '#/m/wishlists'
-  const fake = fakeApi({ loggedIn: true, enabled: ['wishlists'], items, rates: { EUR: 11.5 }, ...opts })
+  const fake = fakeApi({ loggedIn: true, enabled: ['wishlists'], items, rates: { EUR: 11.5 }, pages: PAGES, ...opts })
   render(<App api={fake.api} />)
   return fake
 }
@@ -101,6 +106,59 @@ describe('the Ours shelf', () => {
   test('prices with no rate yet are shown beside the total', async () => {
     open(undefined, { rates: {} })
     expect(await screen.findByText(/^3 for the home · 12.000 kr \+ €100$/)).toBeInTheDocument()
+  })
+})
+
+describe('links', () => {
+  test('a pasted link fills in the name, picture and price from the shop', async () => {
+    const { list, api } = open()
+    await screen.findByText(/3 for the home/)
+    type(SOFA_PAGE)
+    expect(screen.getByRole('status')).toHaveTextContent('Looking at the shop…')
+    expect(await screen.findByText('Lisa corner sofa')).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Price from the shop 12.990 kr$/)).toBeInTheDocument()
+    submit()
+    await waitFor(() =>
+      expect(list.items.find((i) => i.link === SOFA_PAGE)).toMatchObject({
+        name: 'Lisa corner sofa',
+        image_url: 'https://cdn.bohus.no/lisa.jpg',
+        price: 12990,
+        currency: 'NOK',
+      }),
+    )
+    expect(api.readLink).toHaveBeenCalledTimes(1)
+  })
+
+  test('what was typed wins over the shop', async () => {
+    const { list } = open()
+    await screen.findByText(/3 for the home/)
+    type(`Sofa for the cabin ${SOFA_PAGE} 9000 kr`)
+    await screen.findByLabelText('Link to bohus.no. Tap to remove')
+    await waitFor(() => expect(screen.queryByText('Looking at the shop…')).not.toBeInTheDocument())
+    submit()
+    await waitFor(() =>
+      expect(list.items.find((i) => i.link === SOFA_PAGE)).toMatchObject({ name: 'Sofa for the cabin', price: 9000, image_url: 'https://cdn.bohus.no/lisa.jpg' }),
+    )
+  })
+
+  test('a shop that says nothing just keeps the link', async () => {
+    const { list } = open()
+    await screen.findByText(/3 for the home/)
+    type('https://quiet.example.com/thing')
+    await waitFor(() => expect(screen.queryByText('Looking at the shop…')).not.toBeInTheDocument())
+    submit()
+    await waitFor(() =>
+      expect(list.items.find((i) => i.link === 'https://quiet.example.com/thing')).toMatchObject({ name: 'Quiet.example.com', image_url: null }),
+    )
+  })
+
+  test('a new link in the sheet fetches its picture', async () => {
+    const { list } = open([wish('Sofa')])
+    await screen.findByText(/1 for the home/)
+    fireEvent.click(screen.getByRole('button', { name: 'Open Sofa' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Link' }), { target: { value: SOFA_PAGE } })
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    await waitFor(() => expect(list.items[0]).toMatchObject({ link: SOFA_PAGE, image_url: 'https://cdn.bohus.no/lisa.jpg', price: 12990 }))
   })
 })
 

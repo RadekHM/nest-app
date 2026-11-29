@@ -91,6 +91,14 @@ export type ClaimOp =
   | { kind: 'give'; item_id: string }
   | { kind: 'ungive'; item_id: string }
 
+/** What the read-link function found on a shop page. Any of it can be missing. */
+export interface LinkInfo {
+  name: string | null
+  image: string | null
+  price: number | null
+  currency: Currency | null
+}
+
 /** Kroner per unit of each foreign currency we have a rate for. */
 export type Rates = Partial<Record<Currency, number>>
 
@@ -407,6 +415,22 @@ export const api = {
         break
     }
     if (error) throw sendError(error)
+  },
+
+  /**
+   * Asks the read-link Edge Function to read a shop page. Resolves to null
+   * when there's no signal or the shop won't say.
+   */
+  async readLink(url: string): Promise<LinkInfo | null> {
+    const { data, error } = await supabase.functions.invoke('read-link', { body: { action: 'read', url } })
+    if (error || !data) return null
+    const info = data as LinkInfo
+    return info.name || info.image || info.price !== null ? info : null
+  },
+
+  /** Asks the Edge Function to fetch today's rates if the ones we have are old. Best effort. */
+  async refreshRates(): Promise<void> {
+    await supabase.functions.invoke('read-link', { body: { action: 'rates' } })
   },
 
   /** How many kroner a euro and a dollar are, as last fetched from Norges Bank. */
