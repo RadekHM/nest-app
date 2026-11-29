@@ -123,7 +123,7 @@ const champion = (key: number, dd_id: string, name: string, title: string, t: Pa
   title,
   positions: [],
   classes: [],
-  regions: [],
+  damage: null,
   species: [],
   ranges: [],
   resources: [],
@@ -137,24 +137,24 @@ const champion = (key: number, dd_id: string, name: string, title: string, t: Pa
 /** A small roster for screen tests, with the traits from the real seed. */
 export const FAKE_CHAMPIONS: Champion[] = [
   champion(103, 'Ahri', 'Ahri', 'the Nine-Tailed Fox', {
-    positions: ['Mid'], classes: ['Mage', 'Assassin'], regions: ['Ionia'], species: ['Vastaya'], ranges: ['Ranged'],
+    positions: ['Mid'], classes: ['Mage', 'Assassin'], damage: 'AP', species: ['Vastaya'], ranges: ['Ranged'],
     resources: ['Mana'], gender: 'Female', release_year: 2011,
     lore: ['Can draw out and feed on the memories of others.', 'A fox-like vastaya.', 'Charms with a kiss.'],
   }),
   champion(238, 'Zed', 'Zed', 'the Master of Shadows', {
-    positions: ['Mid', 'Jungle'], classes: ['Assassin'], regions: ['Ionia'], species: ['Human'], ranges: ['Melee'],
+    positions: ['Mid', 'Jungle'], classes: ['Assassin'], damage: 'AD', species: ['Human'], ranges: ['Melee'],
     resources: ['Energy'], gender: 'Male', release_year: 2012, lore: ['Creates shadow clones of himself.'],
   }),
   champion(99, 'Lux', 'Lux', 'the Lady of Luminosity', {
-    positions: ['Mid', 'Support'], classes: ['Mage', 'Support'], regions: ['Demacia'], species: ['Human'], ranges: ['Ranged'],
+    positions: ['Mid', 'Support'], classes: ['Mage', 'Support'], damage: 'AP', species: ['Human'], ranges: ['Ranged'],
     resources: ['Mana'], gender: 'Female', release_year: 2010, lore: ['Can control light.'],
   }),
   champion(86, 'Garen', 'Garen', 'The Might of Demacia', {
-    positions: ['Top'], classes: ['Fighter', 'Tank'], regions: ['Demacia'], species: ['Human'], ranges: ['Melee'],
+    positions: ['Top'], classes: ['Fighter', 'Tank'], damage: 'AD', species: ['Human'], ranges: ['Melee'],
     resources: ['None'], gender: 'Male', release_year: 2010, lore: ['Spins with his sword.'],
   }),
   champion(145, 'Kaisa', "Kai'Sa", 'Daughter of the Void', {
-    positions: ['ADC'], classes: ['Marksman', 'Assassin'], regions: ['Void'], species: ['Human'], ranges: ['Ranged'],
+    positions: ['ADC'], classes: ['Marksman', 'Assassin'], damage: 'Mixed', species: ['Human'], ranges: ['Ranged'],
     resources: ['Mana'], gender: 'Female', release_year: 2018, lore: ['Grew up in the Void.'],
   }),
   champion(990, 'Newcomer', 'Newcomer', 'the Brand New', { ready: false }),
@@ -167,13 +167,22 @@ function fakeMatch(a: string[], b: string[]): Match {
 
 /** The tiles, worked out the way the database does. */
 export function fakeTiles(g: Champion, a: Champion): Tile[] {
-  const lists = (['positions', 'classes', 'regions', 'species', 'ranges', 'resources'] as const).map(
-    (trait): Tile => ({ trait, value: g[trait], match: fakeMatch(g[trait], a[trait]) }),
-  )
+  const list = (trait: 'positions' | 'classes' | 'species' | 'ranges' | 'resources'): Tile => ({
+    trait,
+    value: g[trait],
+    match: fakeMatch(g[trait], a[trait]),
+  })
+  const mixed = (x: string | null, y: string | null) => x === 'Mixed' && (y === 'AP' || y === 'AD')
+  const damage: Match = g.damage === a.damage ? 'exact' : mixed(g.damage, a.damage) || mixed(a.damage, g.damage) ? 'partial' : 'none'
   const year = g.release_year ?? 0
   const answerYear = a.release_year ?? 0
   return [
-    ...lists,
+    list('positions'),
+    list('classes'),
+    { trait: 'damage', value: g.damage, match: damage },
+    list('species'),
+    list('ranges'),
+    list('resources'),
     { trait: 'gender', value: g.gender, match: g.gender === a.gender ? 'exact' : 'none' },
     {
       trait: 'release_year',

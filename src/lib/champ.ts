@@ -4,12 +4,14 @@
 
 export type Match = 'exact' | 'partial' | 'none'
 
-export const TRAITS = ['positions', 'classes', 'regions', 'species', 'ranges', 'resources', 'gender', 'release_year'] as const
-export type Trait = (typeof TRAITS)[number]
+export const TRAITS = ['positions', 'classes', 'damage', 'species', 'ranges', 'resources', 'gender', 'release_year'] as const
+/** Region was a tile before Damage type took its place; older guesses still show it. */
+export type Trait = (typeof TRAITS)[number] | 'regions'
 
 export const TRAIT_NAMES: Record<Trait, string> = {
   positions: 'Position',
   classes: 'Class',
+  damage: 'Damage type',
   regions: 'Region',
   species: 'Species',
   ranges: 'Range',
@@ -22,22 +24,6 @@ export const TRAIT_NAMES: Record<Trait, string> = {
 export const TRAIT_VALUES = {
   positions: ['Top', 'Jungle', 'Mid', 'ADC', 'Support'],
   classes: ['Tank', 'Fighter', 'Assassin', 'Mage', 'Marksman', 'Support'],
-  regions: [
-    'Bandle City',
-    'Bilgewater',
-    'Demacia',
-    'Freljord',
-    'Ionia',
-    'Ixtal',
-    'Noxus',
-    'Piltover',
-    'Shadow Isles',
-    'Shurima',
-    'Targon',
-    'Void',
-    'Zaun',
-    'Runeterra',
-  ],
   species: [
     'Human',
     'Yordle',
@@ -68,10 +54,11 @@ export const TRAIT_VALUES = {
   ranges: ['Melee', 'Ranged'],
   resources: ['Mana', 'Energy', 'Health', 'None', 'Fury', 'Rage', 'Heat', 'Ferocity', 'Blood Well', 'Flow', 'Courage', 'Shield', 'Grit'],
   gender: ['Male', 'Female', 'Other', 'Unknown'],
+  damage: ['AP', 'AD', 'Mixed', 'True Damage'],
 } as const
 
-export type ListTrait = Exclude<Trait, 'gender' | 'release_year'>
-export const LIST_TRAITS: ListTrait[] = ['positions', 'classes', 'regions', 'species', 'ranges', 'resources']
+export type ListTrait = Exclude<Trait, 'gender' | 'release_year' | 'damage' | 'regions'>
+export const LIST_TRAITS: ListTrait[] = ['positions', 'classes', 'species', 'ranges', 'resources']
 
 export interface Tile {
   trait: Trait
@@ -96,7 +83,7 @@ export interface Champion {
   title: string
   positions: string[]
   classes: string[]
-  regions: string[]
+  damage: string | null
   species: string[]
   ranges: string[]
   resources: string[]
@@ -202,7 +189,7 @@ export interface ChampTraits {
   title?: string
   positions?: string[]
   classes?: string[]
-  regions?: string[]
+  damage?: string | null
   species?: string[]
   ranges?: string[]
   resources?: string[]

@@ -52,6 +52,8 @@ describe('words', () => {
 
   test('tiles say what they show, for the eye and for a screen reader', () => {
     expect(tileText({ trait: 'classes', value: ['Mage', 'Assassin'], match: 'partial' })).toBe('Mage, Assassin')
+    expect(tileLabel({ trait: 'damage', value: 'Mixed', match: 'partial' })).toBe('Damage type: Mixed, some in common')
+    // Guesses from before Damage type still show their Region.
     expect(tileLabel({ trait: 'regions', value: ['Ionia'], match: 'exact' })).toBe('Region: Ionia, the same')
     expect(tileLabel({ trait: 'release_year', value: 2012, match: 'none', arrow: 'earlier' })).toBe(
       'Released: 2012, not it, it came out earlier',

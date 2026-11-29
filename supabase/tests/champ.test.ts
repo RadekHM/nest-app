@@ -21,6 +21,7 @@ const LUX = 99
 const GAREN = 86
 const JINX = 222
 const SONA = 37
+const KAISA = 145
 
 let db: PGlite
 let as: ReturnType<typeof actAs>
@@ -171,12 +172,13 @@ beforeAll(async () => {
 
 describe('the roster', () => {
   test('every seeded champion is complete, ready, and keeps its name out of the lore', async () => {
-    const { rows } = await db.query<{ name: string; lore: string[]; ready: boolean }>(
-      `select name, lore, ready from public.champions`,
+    const { rows } = await db.query<{ name: string; lore: string[]; ready: boolean; damage: string | null }>(
+      `select name, lore, ready, damage from public.champions`,
     )
     expect(rows.length).toBe(171)
     for (const c of rows) {
       expect(c.ready).toBe(true)
+      expect(c.damage).not.toBeNull()
       expect(c.lore).toHaveLength(3)
       for (const fact of c.lore) expect(fact.toLowerCase()).not.toContain(c.name.toLowerCase())
     }
@@ -256,7 +258,7 @@ describe('guessing', () => {
     expect(zed.result.name).toBe('Zed')
     expect(tile(zed, 'positions').match).toBe('partial')
     expect(tile(zed, 'classes').match).toBe('partial')
-    expect(tile(zed, 'regions').match).toBe('exact')
+    expect(tile(zed, 'damage')).toMatchObject({ value: 'AD', match: 'none' })
     expect(tile(zed, 'species').match).toBe('none')
     expect(tile(zed, 'ranges').match).toBe('none')
     expect(tile(zed, 'resources').match).toBe('none')
@@ -267,26 +269,30 @@ describe('guessing', () => {
     expect(tile(lux, 'ranges').match).toBe('exact')
     expect(tile(lux, 'resources').match).toBe('exact')
     expect(tile(lux, 'gender').match).toBe('exact')
-    expect(tile(lux, 'regions').match).toBe('none')
+    expect(tile(lux, 'damage')).toMatchObject({ value: 'AP', match: 'exact' })
     expect(tile(lux, 'release_year')).toMatchObject({ value: 2010, arrow: 'later' })
+
+    // Mixed has something in common with AP.
+    const kaisa = await guess(asRadek, round, KAISA)
+    expect(tile(kaisa, 'damage')).toMatchObject({ value: 'Mixed', match: 'partial' })
 
     const right = await guess(asRadek, round, AHRI)
     expect(right.correct).toBe(true)
     expect(right.result.tiles.every((t) => t.match === 'exact')).toBe(true)
     expect(right.solved).toBe(true)
-    expect(right.guesses).toBe(3)
+    expect(right.guesses).toBe(4)
     expect(right.champion).toMatchObject({ key: AHRI, name: 'Ahri' })
   })
 
   test('tiles are kept as they were, even if a champion changes later', async () => {
     const round = await dayWith(AHRI)
     const first = await guess(asDidem, round, ZED)
-    await db.query(`update public.champions set regions = array['Noxus'] where key = $1`, [ZED])
+    await db.query(`update public.champions set damage = 'AP' where key = $1`, [ZED])
     const stored = await db.query<{ result: GuessResult['result'] }>(`select result from public.game_guesses where id = $1`, [
       first.guess_id,
     ])
-    expect(stored.rows[0].result.tiles.find((t) => t.trait === 'regions')!.match).toBe('exact')
-    await db.query(`update public.champions set regions = array['Ionia'] where key = $1`, [ZED])
+    expect(stored.rows[0].result.tiles.find((t) => t.trait === 'damage')!.match).toBe('none')
+    await db.query(`update public.champions set damage = 'AD' where key = $1`, [ZED])
   })
 
   test('a retry with the same id, or the same champion twice, counts once', async () => {
@@ -548,7 +554,7 @@ describe('keeping the roster up to date', () => {
     const traits = {
       positions: ['Mid'],
       classes: ['Mage'],
-      regions: ['Ionia'],
+      damage: 'AP',
       species: ['Human'],
       ranges: ['Ranged'],
       resources: ['Mana'],
@@ -565,8 +571,11 @@ describe('keeping the roster up to date', () => {
       rpc(asRadek, 'public.champ_save($1, $2::jsonb)', [990, JSON.stringify({ ...traits, lore: ['Newcomer did it.'] })]),
     ).rejects.toThrow(/names the champion/)
     await expect(
-      rpc(asRadek, 'public.champ_save($1, $2::jsonb)', [990, JSON.stringify({ ...traits, regions: ['Atlantis'] })]),
-    ).rejects.toThrow(/champions_known_values/)
+      rpc(asRadek, 'public.champ_save($1, $2::jsonb)', [990, JSON.stringify({ ...traits, damage: 'Magic' })]),
+    ).rejects.toThrow(/champions_damage_known/)
+    await expect(
+      rpc(asRadek, 'public.champ_save($1, $2::jsonb)', [990, JSON.stringify({ ...traits, damage: null })]),
+    ).rejects.toThrow(/champions_ready_means_complete/)
     const saved = await rpc<{ ready: boolean; lore: string[] }>(asRadek, 'public.champ_save($1, $2::jsonb)', [
       990,
       JSON.stringify(traits),
@@ -574,11 +583,11 @@ describe('keeping the roster up to date', () => {
     expect(saved.ready).toBe(true)
 
     // Changing one thing leaves the rest alone.
-    const tweaked = await rpc<{ regions: string[]; classes: string[] }>(asRadek, 'public.champ_save($1, $2::jsonb)', [
+    const tweaked = await rpc<{ damage: string; classes: string[] }>(asRadek, 'public.champ_save($1, $2::jsonb)', [
       990,
-      JSON.stringify({ regions: ['Noxus'] }),
+      JSON.stringify({ damage: 'Mixed' }),
     ])
-    expect(tweaked).toMatchObject({ regions: ['Noxus'], classes: ['Mage'] })
+    expect(tweaked).toMatchObject({ damage: 'Mixed', classes: ['Mage'] })
     await db.query(`delete from public.champions where key = 990`)
   })
 })
