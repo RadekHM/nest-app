@@ -62,4 +62,6 @@ jobs:
         run: npx --yes supabase@3.4.0 functions deploy import-recipe --remote="$PROJECT_REF" --use-api --yes
 
       - name: Deploy notify
-        run: npx --yes supabase@3.4.0 functions deploy notify --remote="$PROJECT_REF" --use-api --yes
+        # Without Supabase's token check: the database's every-minute job has
+        # no user token. The function checks callers itself (see its top).
+        run: npx --yes supabase@3.4.0 functions deploy notify --remote="$PROJECT_REF" --use-api --no-verify-jwt --yes

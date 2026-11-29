@@ -701,6 +701,7 @@ export function fakeApi(opts: Options = {}) {
     sendTestPush: vi.fn(async (endpoint: string) =>
       pushDevices.includes(endpoint) ? null : "This phone isn't set up for notifications yet.",
     ),
+    nestIsOpen: vi.fn(async () => undefined),
     notificationPrefs: vi.fn(async () => ({ ...prefs })),
     setNotificationPref: vi.fn(async (scope: string, level: NotifyLevel) => {
       prefs[scope] = level

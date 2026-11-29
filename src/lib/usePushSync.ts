@@ -7,6 +7,7 @@ import { currentSubscription, deviceOf, pushOwner, pushPermission, pushSupport, 
  * - each time Nest opens, re-saves this device's subscription for the person
  *   who turned it on (so it follows a new login, or a browser that renewed it);
  * - clears the app icon's badge while Nest is in front of you;
+ * - tells the queue Nest is open, so it doesn't push what you can see;
  * - a tapped notification that finds Nest already open switches screen.
  */
 export function usePushSync(api: Api, userId: string) {
@@ -38,6 +39,21 @@ export function usePushSync(api: Api, userId: string) {
     document.addEventListener('visibilitychange', clear)
     return () => document.removeEventListener('visibilitychange', clear)
   }, [])
+
+  // While Nest is on screen, say so about once a minute: the queue doesn't
+  // push what you can already see.
+  useEffect(() => {
+    const here = () => {
+      if (document.visibilityState === 'visible') api.nestIsOpen().catch(() => undefined)
+    }
+    here()
+    const timer = window.setInterval(here, 60_000)
+    document.addEventListener('visibilitychange', here)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', here)
+    }
+  }, [api])
 
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return

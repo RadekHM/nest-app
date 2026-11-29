@@ -13,9 +13,21 @@ import {
   type NotifyLevel,
 } from '../lib/push'
 import { useToast } from '../lib/toast-context'
+import type { NotificationKind } from '../modules/registry'
 import './NotificationsPanel.css'
 
 type DeviceState = 'checking' | 'off' | 'on'
+
+const CHOICE_NAMES: Record<NotifyLevel, string> = { on: 'On', summary: 'Evening', off: 'Off' }
+
+/** What a kind is set to: your choice, or the module's default. */
+function kindLevel(kind: NotificationKind, prefs: Record<string, NotifyLevel>): NotifyLevel {
+  return prefs[kind.kind] ?? (kind.level === 'summary' ? 'summary' : 'on')
+}
+
+/** The 10:00 push is a fixed time, so those kinds are only on or off. */
+const choicesFor = (kind: NotificationKind): NotifyLevel[] =>
+  kind.level === 'morning' ? ['on', 'off'] : ['on', 'summary', 'off']
 
 /**
  * Us → Notifications: turn them on for this device, send a test, and choose
@@ -30,6 +42,7 @@ export function NotificationsPanel() {
   const [device, setDevice] = useState<DeviceState>(support === 'ok' ? 'checking' : 'off')
   const [busy, setBusy] = useState(false)
   const [prefs, setPrefs] = useState<Record<string, NotifyLevel>>({})
+  const [openModule, setOpenModule] = useState<string | null>(null)
   const modules = enabledModules(data.modules)
   const meId = data.me.id
 
@@ -109,6 +122,15 @@ export function NotificationsPanel() {
     }
   }
 
+  const chooseKind = (kind: NotificationKind, level: NotifyLevel) => {
+    const before = prefs
+    setPrefs({ ...prefs, [kind.kind]: level })
+    api.setNotificationPref(kind.kind, level).catch(() => {
+      setPrefs(before)
+      toast("That didn't save. Try again in a moment.")
+    })
+  }
+
   const flipModule = (key: string, name: string) => {
     const next: NotifyLevel = prefs[key] === 'off' ? 'on' : 'off'
     const before = prefs
@@ -127,7 +149,9 @@ export function NotificationsPanel() {
       <h2 className="panel__label" id="us-notifications">
         Notifications
       </h2>
-      <p className="notify-lead">Nest bundles updates together and stays quiet at night, so it never buzzes much.</p>
+      <p className="notify-lead">
+        Nest bundles updates together and stays quiet from midnight to 10:00. "Evening" saves it for one push at 22:00.
+      </p>
 
       {support === 'needs-install' && (
         <p className="notify-note">
@@ -175,25 +199,76 @@ export function NotificationsPanel() {
         <>
           <h3 className="notify-sub">From each module</h3>
           <ul className="notify-list">
-            {modules.map((m) => (
-              <li key={m.key} className="notify-row">
-                <span className="notify-row__icon" style={{ background: m.tint, color: m.ink }} aria-hidden="true">
-                  {m.icon}
-                </span>
-                <span className="notify-row__text">
-                  <strong>{m.name}</strong>
-                  <span>{m.notifications?.map((n) => n.label).join(', ') || 'Nothing to tell you yet'}</span>
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  className="switch"
-                  aria-checked={prefs[m.key] !== 'off'}
-                  aria-label={`Notifications from ${m.name}`}
-                  onClick={() => flipModule(m.key, m.name)}
-                />
-              </li>
-            ))}
+            {modules.map((m) => {
+              const kinds = m.notifications ?? []
+              const moduleOn = prefs[m.key] !== 'off'
+              const open = openModule === m.key && moduleOn
+              const on = kinds.filter((k) => kindLevel(k, prefs) !== 'off').length
+              return (
+                <li key={m.key} className="notify-module">
+                  <div className="notify-row">
+                    <span className="notify-row__icon" style={{ background: m.tint, color: m.ink }} aria-hidden="true">
+                      {m.icon}
+                    </span>
+                    <span className="notify-row__text">
+                      <strong>{m.name}</strong>
+                      <span>
+                        {!kinds.length
+                          ? 'Nothing to tell you yet'
+                          : !moduleOn
+                            ? 'Off'
+                            : on === kinds.length
+                              ? 'All on'
+                              : `${on} of ${kinds.length} on`}
+                      </span>
+                    </span>
+                    {kinds.length > 0 && moduleOn && (
+                      <button
+                        type="button"
+                        className="notify-choose squish"
+                        aria-expanded={open}
+                        aria-controls={`notify-${m.key}`}
+                        aria-label={`Choose what ${m.name} tells you`}
+                        onClick={() => setOpenModule(open ? null : m.key)}
+                      >
+                        {open ? 'Done' : 'Choose'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      role="switch"
+                      className="switch"
+                      aria-checked={moduleOn}
+                      aria-label={`Notifications from ${m.name}`}
+                      onClick={() => flipModule(m.key, m.name)}
+                    />
+                  </div>
+                  {open && (
+                    <ul id={`notify-${m.key}`} className="notify-kinds">
+                      {kinds.map((k) => (
+                        <li key={k.kind}>
+                          <span>{k.label}</span>
+                          <div className="notify-kinds__choices" role="radiogroup" aria-label={k.label}>
+                            {choicesFor(k).map((c) => (
+                              <button
+                                key={c}
+                                type="button"
+                                role="radio"
+                                aria-checked={kindLevel(k, prefs) === c}
+                                className="squish"
+                                onClick={() => chooseKind(k, c)}
+                              >
+                                {CHOICE_NAMES[c]}
+                              </button>
+                            ))}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         </>
       )}
