@@ -6,6 +6,7 @@ import {
   champMoment,
   duration,
   firstRosterCheck,
+  hintOpenedBy,
   newerVersion,
   searchChampions,
   type ChampGuess,
@@ -33,7 +34,10 @@ export function DailyChamp({ go }: { go: (to: Route) => void }) {
   const [guesses, setGuesses] = useState<ChampGuess[]>([])
   const [freshId, setFreshId] = useState<string | null>(null)
   const [hatching, setHatching] = useState(false)
+  // The hint that the last guess just opened, so it can make a fuss.
+  const [newHint, setNewHint] = useState<HintKey | null>(null)
   const [version, setVersion] = useState(0)
+  const toast = useToast()
 
   useEffect(() => {
     let alive = true
@@ -131,6 +135,11 @@ export function DailyChamp({ go }: { go: (to: Route) => void }) {
         : [...all, { id: result.guess_id, player: me, correct: result.correct, result: result.result, created_at: new Date().toISOString() }],
     )
     if (result.correct) setHatching(true)
+    const opened = result.correct ? undefined : hintOpenedBy(result.guesses)
+    if (opened) {
+      setNewHint(opened.key)
+      toast(`A new hint is ready: ${opened.name}. Tap it to see.`)
+    }
     setVersion((v) => v + 1)
   }
 
@@ -146,7 +155,16 @@ export function DailyChamp({ go }: { go: (to: Route) => void }) {
             onResult={onResult}
             onStale={async () => setVersion((v) => v + 1)}
           />
-          <HintRow round={round} guesses={myCount} opened={today.hints ?? {}} onOpened={() => setVersion((v) => v + 1)} />
+          <HintRow
+            round={round}
+            guesses={myCount}
+            opened={today.hints ?? {}}
+            fresh={newHint}
+            onOpened={() => {
+              setNewHint(null)
+              setVersion((v) => v + 1)
+            }}
+          />
         </>
       )}
 
@@ -295,11 +313,14 @@ function HintRow({
   round,
   guesses,
   opened,
+  fresh,
   onOpened,
 }: {
   round: string
   guesses: number
   opened: Partial<Record<HintKey, string>>
+  /** The hint that has just become ready. */
+  fresh: HintKey | null
   onOpened: () => void
 }) {
   const { api } = useReady()
@@ -332,9 +353,21 @@ function HintRow({
                 </span>
               </>
             ) : (
-              <button type="button" className="squish" onClick={() => void open(h.key)}>
+              <button
+                type="button"
+                className={`squish champ-hint__ready ${fresh === h.key ? 'champ-hint__ready--new' : ''}`}
+                onClick={() => void open(h.key)}
+              >
                 <small>{h.name}</small>
                 <span>Tap to see</span>
+                {fresh === h.key && (
+                  <b className="champ-hint__sparks" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                    <i />
+                  </b>
+                )}
               </button>
             )}
           </li>
