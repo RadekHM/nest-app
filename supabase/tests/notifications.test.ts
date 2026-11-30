@@ -161,6 +161,19 @@ describe('who hears about a job', () => {
     expect(await waiting()).toMatchObject([{ recipient: RADEK, actor: DIDEM, kind: 'finished', mode: 'summary' }])
   })
 
+  test('a job done, moved or removed before its push goes out is not sent', async () => {
+    const done = await addJob('Call the dentist', { assigned_to: DIDEM })
+    const moved = await addJob('Fix the shelf', { assigned_to: DIDEM })
+    const removed = await addJob('Water the plants', { assigned_to: DIDEM })
+    expect(await waiting()).toHaveLength(3)
+
+    await asDidem(() => db.query(`update public.list_items set got = 1 where id = $1`, [done]))
+    await asRadek(() => db.query(`update public.list_items set assigned_to = $1 where id = $2`, [RADEK, moved]))
+    await asRadek(() => db.query(`delete from public.list_items where id = $1`, [removed]))
+    // Only the evening note that Didem finished the dentist job is left.
+    expect(await waiting()).toMatchObject([{ recipient: RADEK, kind: 'finished' }])
+  })
+
   test('ticking your own job tells nobody', async () => {
     const id = await addJob('Fix the shelf', {}, asDidem)
     await db.exec('delete from public.notification_events')
