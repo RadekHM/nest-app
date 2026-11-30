@@ -157,6 +157,10 @@ export const FAKE_CHAMPIONS: Champion[] = [
     positions: ['ADC'], classes: ['Marksman', 'Assassin'], damage: 'Mixed', species: ['Human'], ranges: ['Ranged'],
     resources: ['Mana'], gender: 'Female', release_year: 2018, lore: ['Grew up in the Void.'],
   }),
+  champion(222, 'Jinx', 'Jinx', 'the Loose Cannon', {
+    positions: ['ADC'], classes: ['Marksman'], damage: 'AD', species: ['Human'], ranges: ['Ranged'],
+    resources: ['Mana'], gender: 'Female', release_year: 2013, lore: ['A manic criminal from Zaun.'],
+  }),
   champion(990, 'Newcomer', 'Newcomer', 'the Brand New', { ready: false }),
 ]
 

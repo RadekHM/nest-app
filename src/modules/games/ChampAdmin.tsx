@@ -102,6 +102,7 @@ function ChampButton({ c, version, onPick }: { c: Champion; version?: string; on
 function saveError(message: string): string {
   if (message.includes('ready_means_complete')) return 'Fill in every trait, the title and a lore fact before it joins the draw.'
   if (message.includes('names the champion')) return "A lore fact says the name. Leave it out so the hint doesn't give it away."
+  if (message.includes('repeats the title')) return "A lore fact uses a word from the title. Leave it out so the hint doesn't give it away."
   if (message.includes('known_values')) return "One of the values isn't on the list."
   return "That didn't save. Try again in a moment."
 }

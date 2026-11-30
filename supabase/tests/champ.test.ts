@@ -184,6 +184,15 @@ describe('the roster', () => {
     }
   })
 
+  test('no lore fact repeats a word from its champion\'s title', async () => {
+    const { rows } = await db.query<{ name: string; fact: string }>(
+      `select c.name, f as fact
+       from public.champions c, unnest(c.lore) f, regexp_split_to_table(lower(c.title), '[^a-z]+') w
+       where length(w) >= 4 and lower(f) ~ ('\\m' || left(w, 5))`,
+    )
+    expect(rows).toEqual([])
+  })
+
   test('anyone signed in reads the roster, nobody writes to it', async () => {
     const seen = await asDidem(() => db.query(`select key from public.champions`))
     expect(seen.rows.length).toBe(171)
@@ -360,16 +369,16 @@ describe('guessing', () => {
 })
 
 describe('hints', () => {
-  test('the title after 6 guesses, a lore fact after 12, the first letter after 18', async () => {
+  test('the title after 5 guesses, a lore fact after 10, the first letter after 15', async () => {
     const round = await dayWith(AHRI)
+    await playOut(asRadek, round, AHRI, 4, false)
+    await expect(hint(asRadek, round, 'title')).rejects.toThrow(/after 5 guesses/)
     await playOut(asRadek, round, AHRI, 5, false)
-    await expect(hint(asRadek, round, 'title')).rejects.toThrow(/after 6 guesses/)
-    await playOut(asRadek, round, AHRI, 6, false)
     expect(await hint(asRadek, round, 'title')).toBe('the Nine-Tailed Fox')
-    await expect(hint(asRadek, round, 'lore')).rejects.toThrow(/after 12 guesses/)
-    await playOut(asRadek, round, AHRI, 17, false)
-    await expect(hint(asRadek, round, 'letter')).rejects.toThrow(/after 18 guesses/)
-    await playOut(asRadek, round, AHRI, 18, false)
+    await expect(hint(asRadek, round, 'lore')).rejects.toThrow(/after 10 guesses/)
+    await playOut(asRadek, round, AHRI, 14, false)
+    await expect(hint(asRadek, round, 'letter')).rejects.toThrow(/after 15 guesses/)
+    await playOut(asRadek, round, AHRI, 15, false)
     const lore = await hint(asRadek, round, 'lore')
     const facts = (await db.query<{ lore: string[] }>(`select lore from public.champions where key = $1`, [AHRI])).rows[0].lore
     expect(facts).toContain(lore)
@@ -560,7 +569,7 @@ describe('keeping the roster up to date', () => {
       resources: ['Mana'],
       gender: 'Female',
       release_year: 2026,
-      lore: ['A brand new mage.', 'Arrived this year.', 'Nobody knows much yet.'],
+      lore: ['A fresh face with a lot to prove.', 'Arrived this year.', 'Nobody knows much yet.'],
       ready: true,
     }
     await expect(rpc(asDidem, 'public.champ_save($1, $2::jsonb)', [990, JSON.stringify(traits)])).rejects.toThrow(/Only the admin/)
@@ -570,6 +579,10 @@ describe('keeping the roster up to date', () => {
     await expect(
       rpc(asRadek, 'public.champ_save($1, $2::jsonb)', [990, JSON.stringify({ ...traits, lore: ['Newcomer did it.'] })]),
     ).rejects.toThrow(/names the champion/)
+    // A word from the title ("the Brand New") gives it away too.
+    await expect(
+      rpc(asRadek, 'public.champ_save($1, $2::jsonb)', [990, JSON.stringify({ ...traits, lore: ['A brand new mage.'] })]),
+    ).rejects.toThrow(/repeats the title/)
     await expect(
       rpc(asRadek, 'public.champ_save($1, $2::jsonb)', [990, JSON.stringify({ ...traits, damage: 'Magic' })]),
     ).rejects.toThrow(/champions_damage_known/)

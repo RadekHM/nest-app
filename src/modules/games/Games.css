@@ -836,6 +836,100 @@
   color: var(--butter-ink);
 }
 
+/* A hint that's ready to open glows softly until it's tapped, so it's
+   hard to miss. The one a guess has just opened pops in with sparks. */
+.champ-hint button.champ-hint__ready {
+  position: relative;
+  overflow: visible;
+  animation: hint-glow 2.2s ease-in-out infinite;
+}
+
+.champ-hint button.champ-hint__ready--new {
+  animation:
+    hint-pop 0.7s var(--spring) both,
+    hint-glow 2.2s ease-in-out 0.7s infinite;
+}
+
+@keyframes hint-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--butter-ink) 50%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--butter-ink) 0%, transparent);
+  }
+}
+
+@keyframes hint-pop {
+  0% {
+    transform: scale(0.6) rotate(-6deg);
+  }
+  55% {
+    transform: scale(1.12) rotate(3deg);
+  }
+  80% {
+    transform: scale(0.97) rotate(-1deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+.champ-hint__sparks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.champ-hint__sparks i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px;
+  border-radius: 2px;
+  background: var(--butter-ink);
+  opacity: 0;
+  transform: rotate(45deg);
+  animation: hint-spark 0.9s ease-out 0.15s both;
+}
+
+.champ-hint__sparks i:nth-child(1) {
+  --to: translate(-46px, -34px);
+}
+.champ-hint__sparks i:nth-child(2) {
+  --to: translate(46px, -34px);
+}
+.champ-hint__sparks i:nth-child(3) {
+  --to: translate(-40px, 36px);
+}
+.champ-hint__sparks i:nth-child(4) {
+  --to: translate(40px, 36px);
+}
+
+@keyframes hint-spark {
+  0% {
+    opacity: 1;
+    transform: rotate(45deg) scale(0.4);
+  }
+  100% {
+    opacity: 0;
+    transform: var(--to) rotate(45deg) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .champ-hint button.champ-hint__ready,
+  .champ-hint button.champ-hint__ready--new,
+  .champ-hint__sparks i {
+    animation: none;
+  }
+  .champ-hint button.champ-hint__ready {
+    box-shadow: 0 0 0 3px var(--butter-ink);
+  }
+}
+
 .champ-guesses {
   display: flex;
   flex-direction: column;
