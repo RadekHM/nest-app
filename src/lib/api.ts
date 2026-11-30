@@ -1,6 +1,6 @@
 // Everything the app asks Supabase for goes through here, so screens never
 // talk to the database directly and tests can swap this file for a fake.
-import type { PostgrestError, Session } from '@supabase/supabase-js'
+import { isAuthRetryableFetchError, type PostgrestError, type Session } from '@supabase/supabase-js'
 import type { Bird } from './birds'
 import {
   DDRAGON,
@@ -34,7 +34,7 @@ import { SendError, type Currency, type ListItem, type ListOp } from './live-lis
 import type { Book, BookOp, Cooked, Heart, Recipe } from './recipe-book'
 import type { ImportRequest, ImportResult } from './recipe-import'
 import type { NotifyLevel, PushDevice } from './push'
-import { supabase } from './supabase'
+import { savedSession, supabase } from './supabase'
 
 export const EMAIL_DOMAIN = 'nest.home'
 
@@ -248,19 +248,32 @@ const PHOTO_LINK_SECONDS = 7 * 24 * 60 * 60
 const PROFILE_COLUMNS = 'id, household_id, username, display_name, avatar, role, pinned_modules, disabled'
 
 export const api = {
+  /**
+   * Who is logged in on this phone, read straight from the login Supabase
+   * keeps here. Asking Supabase itself would renew an expired login first:
+   * without signal that takes half a minute of retries and then answers
+   * "nobody". A real logout (or the admin ending the session) removes the
+   * saved login too, and onSessionChange hears about it.
+   */
   async getSession(): Promise<Session | null> {
+    const saved = savedSession()
+    if (saved) return saved
     const { data } = await supabase.auth.getSession()
-    return data.session
+    return data.session ?? savedSession()
   },
 
   onSessionChange(callback: (session: Session | null) => void): () => void {
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => callback(session))
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => callback(session ?? savedSession()))
     return () => data.subscription.unsubscribe()
   },
 
-  /** Resolves to true when the username and password match. */
+  /**
+   * Resolves to true when the username and password match, and false when
+   * they don't. Throws when there's no signal to ask.
+   */
   async signIn(username: string, password: string): Promise<boolean> {
     const { error } = await supabase.auth.signInWithPassword({ email: loginEmail(username), password })
+    if (error && isAuthRetryableFetchError(error)) throw new Error('offline')
     return !error
   },
 

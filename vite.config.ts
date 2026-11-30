@@ -18,6 +18,11 @@ export default defineConfig({
       strategies: 'injectManifest',
       srcDir: 'src',
       filename: 'sw.ts',
+      // Keep the Nunito font on the phone too, so the app looks the same
+      // without signal (Latin letters, plus the extended set for names).
+      injectManifest: {
+        globPatterns: ['**/*.{js,css,html}', 'assets/nunito-latin-*.woff2'],
+      },
       includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'badge-96.png'],
       manifest: {
         name: 'Nest',

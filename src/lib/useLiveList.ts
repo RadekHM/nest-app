@@ -41,6 +41,8 @@ export function useLiveList(listId: string, onRefused?: (ops: ListOp[]) => void)
 
   const pendingRef = useRef(pending)
   const flushing = useRef(false)
+  /** False until the list has been fetched in this visit (no signal so far). */
+  const fresh = useRef(false)
   const handle = useRef<LiveHandle | null>(null)
   const refusedRef = useRef(onRefused)
   useEffect(() => {
@@ -71,6 +73,7 @@ export function useLiveList(listId: string, onRefused?: (ops: ListOp[]) => void)
       const rows = await api.listItems(listId)
       keepServer(() => rows)
       setLoaded(true)
+      fresh.current = true
     } catch {
       // No signal: keep showing what the phone has.
     }
@@ -130,19 +133,21 @@ export function useLiveList(listId: string, onRefused?: (ops: ListOp[]) => void)
   }, [api, listId, me, keepServer, refetch, sync])
 
   // Try again when the signal or the app comes back, and now and then.
+  // Opened without signal, it also fetches the list once it can.
   useEffect(() => {
     const retry = () => {
-      if (document.visibilityState === 'visible') void sync()
+      if (document.visibilityState !== 'visible') return
+      void (fresh.current ? sync() : refetch().then(() => sync()))
     }
     window.addEventListener('online', retry)
     document.addEventListener('visibilitychange', retry)
-    const timer = window.setInterval(() => pendingRef.current.length && retry(), RETRY_MS)
+    const timer = window.setInterval(() => (pendingRef.current.length || !fresh.current) && retry(), RETRY_MS)
     return () => {
       window.removeEventListener('online', retry)
       document.removeEventListener('visibilitychange', retry)
       window.clearInterval(timer)
     }
-  }, [sync])
+  }, [sync, refetch])
 
   const items = useMemo(() => visible(server, pending, me), [server, pending, me])
 

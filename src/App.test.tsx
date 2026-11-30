@@ -52,6 +52,40 @@ describe('logging in', () => {
     expect(await screen.findByLabelText('Username')).toHaveValue('didem')
   })
 
+  test('without signal it opens with what the phone saved, then catches up', async () => {
+    const { api } = fakeApi({ loggedIn: true })
+    const first = render(<App api={api} />)
+    expect(await screen.findByText(/Radek$/)).toBeInTheDocument()
+    first.unmount()
+
+    // In the shop: the login is still on the phone, but nothing loads.
+    const fetchHousehold = api.load.getMockImplementation()!
+    api.load.mockRejectedValue(new Error('Failed to fetch'))
+    render(<App api={api} />)
+    expect(await screen.findByText(/Radek$/)).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('No signal')
+    expect(screen.queryByRole('heading', { name: 'Welcome home' })).not.toBeInTheDocument()
+
+    // Signal again: the real thing replaces the saved copy.
+    api.load.mockImplementation(fetchHousehold)
+    act(() => {
+      window.dispatchEvent(new Event('online'))
+    })
+    await waitFor(() => expect(screen.queryByText(/No signal/)).not.toBeInTheDocument())
+  })
+
+  test('logging in without signal says so and keeps the password', async () => {
+    const { api } = fakeApi()
+    api.signIn.mockRejectedValueOnce(new Error('offline'))
+    render(<App api={api} />)
+    await screen.findByRole('heading', { name: 'Welcome home' })
+    type('Username', 'didem')
+    type('Password', 'correct horse')
+    fireEvent.click(screen.getByRole('button', { name: 'Come in' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('no internet')
+    expect(screen.getByLabelText('Password')).toHaveValue('correct horse')
+  })
+
   test('a loading problem offers to try again', async () => {
     render(<App api={fakeApi({ loggedIn: true, loadFails: true }).api} />)
     expect(await screen.findByRole('heading', { name: 'Something went wrong' })).toBeInTheDocument()

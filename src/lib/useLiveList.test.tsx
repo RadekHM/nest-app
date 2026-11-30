@@ -78,6 +78,23 @@ describe('a live list', () => {
     expect(list.items.map((i) => i.name)).toContain('Eggs')
   })
 
+  test('opened without signal, it shows the saved list and fetches the new one later', async () => {
+    window.localStorage.setItem(`nest.list.${LIST_ID}`, JSON.stringify([itemRow('Milk', { quantity: 2 })]))
+    const fake = fakeApi({ loggedIn: true, items: [itemRow('Milk', { quantity: 2 }), itemRow('Bread', { added_by: DIDEM.id })] })
+    fake.list.offline = true
+    render(
+      <NestProvider api={fake.api}>
+        <Ready />
+      </NestProvider>,
+    )
+    expect(await screen.findByText(/Milk 0\/2/)).toBeInTheDocument()
+    expect(screen.queryByText(/Bread/)).not.toBeInTheDocument()
+
+    fake.list.offline = false
+    await act(async () => window.dispatchEvent(new Event('online')))
+    expect(await screen.findByText(/Bread 0\/1/)).toBeInTheDocument()
+  })
+
   test("the other phone's changes arrive live", async () => {
     const { list } = setup()
     await screen.findByRole('button', { name: 'tick Milk' })
