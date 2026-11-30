@@ -232,6 +232,39 @@ describe('Games', () => {
     expect(await waiting()).toEqual([])
   })
 
+  test('a drawing guessed before its push goes out is not sent', async () => {
+    const r = await round('doodle', '2026-12-02', 'drawing', DIDEM)
+    await setState(r, 'guessing', DIDEM)
+    await guess(r, RADEK, 'kite', true)
+    await setState(r, 'won', RADEK)
+    expect(await waiting()).toMatchObject([{ recipient: DIDEM, kind: 'guessed' }])
+  })
+
+  test('"solved before you" is not sent once you have solved it too', async () => {
+    const r = await round('champ', '2026-12-02', 'open')
+    await play(r, RADEK, 4, 10)
+    await onBehalfOf(DIDEM, () =>
+      db.query(
+        `insert into public.champ_plays (round_id, household_id, player, guesses, started_at) values ($1, $2, $3, 1, now() - interval '1 hour')`,
+        [r, home, DIDEM],
+      ),
+    )
+    await onBehalfOf(DIDEM, () =>
+      db.query(`update public.champ_plays set guesses = 6, solved_at = now() where round_id = $1 and player = $2`, [r, DIDEM]),
+    )
+    expect(await waiting()).toEqual([])
+  })
+
+  test('10:00 leaves out what was already done after midnight', async () => {
+    await round('doodle', '2026-12-02', 'won', DIDEM)
+    const r = await round('champ', '2026-12-02', 'open')
+    await play(r, RADEK, 3, 5)
+    await db.exec('delete from public.notification_events')
+    const pushes = await take('2026-12-02 10:00')
+    const lines = Object.fromEntries(pushes.map((p) => [p.recipient, p.events.find((e) => e.kind === 'today')?.data]))
+    expect(lines).toEqual({ [DIDEM]: { draw: false, champ: true } })
+  })
+
   test('10:00 says whose turn it is to draw and that a champion is up', async () => {
     await round('doodle', '2026-12-02', 'drawing', DIDEM)
     const pushes = await take('2026-12-02 10:00')
