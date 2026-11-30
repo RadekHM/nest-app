@@ -5,7 +5,14 @@ export type NestState =
   | { status: 'loading' }
   | { status: 'logged-out' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; sessionId: string | null; data: NestData; deviceName: string | null }
+  | {
+      status: 'ready'
+      sessionId: string | null
+      data: NestData
+      deviceName: string | null
+      /** True while showing what this phone saved last time, because there's no signal. */
+      offline?: boolean
+    }
 
 export type ProfilePatch = Partial<Pick<Profile, 'display_name' | 'avatar' | 'pinned_modules'>>
 

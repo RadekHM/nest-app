@@ -12,7 +12,7 @@ import { Us } from './screens/Us'
 
 /** The logged-in app: the current screen plus the bottom bar. */
 export function Shell() {
-  const { data, api } = useReady()
+  const { data, api, offline } = useReady()
   const toast = useToast()
   const [route, go] = useRoute()
   usePushSync(api, data.me.id)
@@ -26,6 +26,11 @@ export function Shell() {
       {route.name === 'us' && <Us go={go} />}
       {route.name === 'admin' && <Admin go={go} />}
       {route.name === 'module' && <ModuleScreen key={route.key} moduleKey={route.key} sub={route.sub ?? []} go={go} />}
+      {offline && (
+        <p className="offline-note rise" role="status">
+          No signal. Showing what's saved on this phone.
+        </p>
+      )}
       <BottomBar
         route={route}
         pins={pins}

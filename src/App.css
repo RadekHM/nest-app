@@ -20,3 +20,23 @@
   max-width: 300px;
   color: var(--ink-soft);
 }
+
+/* Opened without signal: a quiet note just above the bottom bar. */
+.offline-note {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  z-index: 9;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--butter);
+  color: var(--butter-ink);
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}

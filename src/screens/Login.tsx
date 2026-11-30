@@ -14,12 +14,22 @@ export function Login() {
   const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
   const [wrong, setWrong] = useState(0)
+  const [noSignal, setNoSignal] = useState(false)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (!username.trim() || !password || busy) return
     setBusy(true)
-    const ok = await signIn(username, password)
+    setNoSignal(false)
+    let ok: boolean
+    try {
+      ok = await signIn(username, password)
+    } catch {
+      // No signal: the password may well be right, so keep it.
+      setBusy(false)
+      setNoSignal(true)
+      return
+    }
     if (ok) {
       writeLocal(USERNAME_KEY, username.trim().toLowerCase())
       // The app moves on to Home by itself once the session arrives.
@@ -78,7 +88,11 @@ export function Login() {
           </span>
         </label>
 
-        {wrong > 0 && (
+        {noSignal ? (
+          <p className="login__oops pop-in" role="alert">
+            There's no internet right now. Logging in needs it once; after that the nest opens without it.
+          </p>
+        ) : wrong > 0 && (
           <p className="login__oops pop-in" role="alert">
             Hmm, that didn't match. Check your username and password and try again.
           </p>
