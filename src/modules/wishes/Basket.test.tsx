@@ -166,3 +166,15 @@ describe('the Temu tab', () => {
     await act(async () => {})
   })
 })
+
+describe('shared from the Temu app', () => {
+  test('waits in the add box, read and ready to add', async () => {
+    writeLocal('nest.shared', `Found this on Temu ${PAGE}`)
+    const { list } = open([])
+    expect(await screen.findByDisplayValue(`Found this on Temu ${PAGE}`)).toBeInTheDocument()
+    expect(await screen.findByText('Adjustable Phone Stand')).toBeInTheDocument()
+    submit()
+    await waitFor(() => expect(list.items[0]).toMatchObject({ temu_id: ID, name: 'Adjustable Phone Stand' }))
+    expect(localStorage.getItem('nest.shared')).toBeNull()
+  })
+})

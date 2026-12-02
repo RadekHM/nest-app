@@ -16,6 +16,7 @@ import {
   type ReadTemu,
 } from '../../lib/temu'
 import { useToast } from '../../lib/toast-context'
+import { clearShared, readShared } from '../../lib/share'
 import { useLinkLookUp } from '../../lib/useLinkLookUp'
 import { useListId } from '../../lib/useListId'
 import { useLiveList } from '../../lib/useLiveList'
@@ -219,7 +220,9 @@ function AddTemu({
   onAdd: (read: ReadTemu, page: LinkInfo | null, later: Promise<LinkInfo | null> | null) => void
   whoAdded: (item: ListItem) => string
 }) {
-  const [text, setText] = useState('')
+  // Shared from another app: it waits here, ready to add.
+  const [text, setText] = useState(() => readShared() ?? '')
+  useEffect(() => clearShared(), [])
   const [ignore, setIgnore] = useState<Found[]>([])
   const input = useRef<HTMLInputElement>(null)
   const read = text.trim() ? readTemu(text, ignore) : null
