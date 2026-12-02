@@ -236,6 +236,48 @@ export function fetchable(link: string): URL | null {
   return u
 }
 
+export type Fetcher = (url: string, init: RequestInit) => Promise<Response>
+
+export interface Followed {
+  /** The page's answer, or null when the redirects led nowhere we may go. */
+  res: Response | null
+  /** Where we ended up. */
+  url: URL
+  /** How many redirects were followed. */
+  hops: number
+}
+
+/**
+ * Fetches a link, following redirects one hop at a time so each next
+ * address is checked to be a public one too. Share links (like Temu's
+ * temu.to/…) only say which item they're about once followed.
+ */
+export async function followLink(
+  start: URL,
+  get: Fetcher,
+  init: RequestInit,
+  /** Hears each next address, so it's known even if a later hop fails. */
+  onHop: (url: URL) => void = () => {},
+  maxHops = 5,
+): Promise<Followed> {
+  let url = start
+  for (let hops = 0; ; hops++) {
+    const res = await get(url.href, { ...init, redirect: 'manual' })
+    const location = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null
+    if (!location) return { res, url, hops }
+    await res.body?.cancel()
+    let next: URL | null = null
+    try {
+      next = fetchable(new URL(location, url).href)
+    } catch {
+      next = null
+    }
+    if (!next || hops >= maxHops) return { res: null, url, hops: hops + 1 }
+    url = next
+    onHop(url)
+  }
+}
+
 /** Reads at most `max` bytes of a response as text. */
 export async function readSome(res: Response, max: number): Promise<string> {
   const reader = res.body?.getReader()

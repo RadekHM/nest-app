@@ -7,9 +7,11 @@
 //                            Bank are in exchange_rates (at most every 12 h).
 //
 // Only signed-in people of the nest may call it. Pages are fetched with a
-// 5 second limit and at most 2 MB read; only public web addresses.
+// 5 second limit and at most 2 MB read; only public web addresses, checked
+// again on every redirect. The answer also says where a link led (`url`),
+// so a share link can tell the app which Temu item it is.
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { fetchable, NORGES_BANK_URL, parseNorgesBank, readPage, readSome, type LinkInfo } from './parse.ts'
+import { fetchable, followLink, NORGES_BANK_URL, parseNorgesBank, readPage, readSome, type LinkInfo } from './parse.ts'
 
 const TIMEOUT_MS = 5_000
 const MAX_BYTES = 2_000_000
@@ -25,12 +27,15 @@ const reply = (status: number, body: unknown) => new Response(JSON.stringify(bod
 
 const NOTHING: LinkInfo = { name: null, image: null, price: null, currency: null }
 
-async function readLink(link: string): Promise<LinkInfo> {
-  const url = fetchable(link)
-  if (!url) return NOTHING
+/** What a page said, and where its link led when that was somewhere else. */
+type ReadLink = LinkInfo & { url?: string | null }
+
+async function readLink(link: string): Promise<ReadLink> {
+  const first = fetchable(link)
+  if (!first) return NOTHING
+  let moved: string | null = null
   try {
-    const res = await fetch(url.href, {
-      redirect: 'follow',
+    const init = {
       signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: {
         // Many shops only send their product tags to something browser-like.
@@ -38,19 +43,28 @@ async function readLink(link: string): Promise<LinkInfo> {
         Accept: 'text/html,application/xhtml+xml',
         'Accept-Language': 'en,nb;q=0.8',
       },
+    }
+    // Share links say where they lead even when the shop then won't show us the page.
+    const { res, url, hops } = await followLink(first, fetch, init, (next) => {
+      moved = next.href !== first.href ? next.href : null
     })
+    if (!res) {
+      note(first, `stopped after ${hops} redirects`)
+      return { ...NOTHING, url: moved }
+    }
     const type = res.headers.get('content-type') ?? ''
-    if (!res.ok || !fetchable(res.url || url.href) || !type.includes('html')) {
-      note(url, `answered ${res.status} ${type || 'no type'}`)
-      return NOTHING
+    if (!res.ok || !type.includes('html')) {
+      await res.body?.cancel()
+      note(first, `answered ${res.status} ${type || 'no type'}${hops ? ` after ${hops} redirects` : ''}`)
+      return { ...NOTHING, url: moved }
     }
     const html = await readSome(res, MAX_BYTES)
-    const info = readPage(html, res.url || url.href)
-    note(url, `${html.length} chars: name ${!!info.name}, image ${!!info.image}, price ${info.price !== null}`)
-    return info
+    const info = readPage(html, url.href)
+    note(first, `${html.length} chars: name ${!!info.name}, image ${!!info.image}, price ${info.price !== null}`)
+    return { ...info, url: moved }
   } catch (e) {
-    note(url, `failed: ${e instanceof Error ? e.name : 'error'}`)
-    return NOTHING
+    note(first, `failed: ${e instanceof Error ? e.name : 'error'}`)
+    return { ...NOTHING, url: moved }
   }
 }
 

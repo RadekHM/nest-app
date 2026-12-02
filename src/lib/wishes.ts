@@ -187,6 +187,8 @@ export function nameFromLink(link: string): string | null {
     }
     const words = text
       .replace(/\.(html?|aspx?|php)$/i, '')
+      // Temu's item number: "phone-stand-g-601099512345678".
+      .replace(/-g-\d{6,}$/i, '')
       .split(/[-_+\s]+/)
       // Product numbers and codes like 00263850 or B0CX23V2ZK.
       .filter((w) => w && !/^\d{5,}$/.test(w) && !(/\d/.test(w) && /[a-z]/i.test(w) && w.length >= 8))

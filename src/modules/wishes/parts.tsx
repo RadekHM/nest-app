@@ -16,7 +16,7 @@ export function Hearts({ love, size = 14, pop = false }: { love: Love; size?: nu
 }
 
 /** The shop's picture, or a little gift box when there isn't one. */
-export function Picture({ wish, size = 52 }: { wish: ListItem; size?: number }) {
+export function Picture({ wish, size = 52, icon }: { wish: Pick<ListItem, 'image_url'>; size?: number; icon?: ReactNode }) {
   const [broken, setBroken] = useState(false)
   if (wish.image_url && !broken) {
     return (
@@ -34,7 +34,7 @@ export function Picture({ wish, size = 52 }: { wish: ListItem; size?: number }) 
   }
   return (
     <span className="wish-picture wish-picture--none" style={{ width: size, height: size }} aria-hidden="true">
-      <GiftIcon />
+      {icon ?? <GiftIcon />}
     </span>
   )
 }
@@ -70,6 +70,24 @@ function GiftIcon() {
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
       <rect x="4" y="10" width="16" height="10" rx="2" />
       <path d="M3 7h18v3H3zM12 7v13M12 7c-2-4-6-3-5 0M12 7c2-4 6-3 5 0" />
+    </svg>
+  )
+}
+
+export function PlusIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  )
+}
+
+/** A parcel box, for Temu. */
+export function ParcelIcon({ size = 22 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3.5 8 12 4l8.5 4v8.5L12 20.5 3.5 16.5Z" />
+      <path d="M3.5 8 12 12l8.5-4M12 12v8.5M7.8 6l8.4 4" />
     </svg>
   )
 }

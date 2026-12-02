@@ -242,7 +242,7 @@ describe('my own shelf', () => {
     })
     await screen.findByRole('tab', { name: 'Mine' })
     shelf('Mine')
-    expect(within(group('Gifts')).getByText(/From Radek/)).toBeInTheDocument()
+    expect(within(await screen.findByRole('region', { name: 'Gifts' })).getByText(/From Radek/)).toBeInTheDocument()
   })
 
   test('my wish has no claim button, only a gentle hint', async () => {

@@ -3,7 +3,7 @@
 // The read-link Edge Function's page and rate readers, on pages shaped like
 // real shops publish them.
 import { describe, expect, test } from 'vitest'
-import { cleanName, fetchable, parseNorgesBank, priceOf, readPage } from '../functions/read-link/parse.ts'
+import { cleanName, fetchable, followLink, parseNorgesBank, priceOf, readPage } from '../functions/read-link/parse.ts'
 
 const PAGE = 'https://www.shop.no/sofa/123'
 
@@ -138,5 +138,55 @@ describe('Norges Bank rates', () => {
   test('anything unexpected gives no rates rather than wrong ones', () => {
     expect(parseNorgesBank(null)).toEqual([])
     expect(parseNorgesBank({ data: {} })).toEqual([])
+  })
+})
+
+describe('following a link', () => {
+  const start = new URL('https://temu.to/k/eabc123')
+  const page = 'https://www.temu.com/no/phone-stand-g-601099512345678.html'
+  const redirect = (to: string, status = 302) => new Response(null, { status, headers: { location: to } })
+  const html = () => new Response('<title>Stand</title>', { status: 200, headers: { 'content-type': 'text/html' } })
+
+  test('a share link is followed to the page, one hop at a time', async () => {
+    const asked: string[] = []
+    const hops: string[] = []
+    const answers: Record<string, () => Response> = {
+      [start.href]: () => redirect('https://share.temu.com/x?y=1'),
+      'https://share.temu.com/x?y=1': () => redirect(page, 301),
+      [page]: html,
+    }
+    const got = await followLink(
+      start,
+      async (url, init) => {
+        expect(init.redirect).toBe('manual')
+        asked.push(url)
+        return answers[url]()
+      },
+      {},
+      (u) => hops.push(u.href),
+    )
+    expect(asked).toEqual([start.href, 'https://share.temu.com/x?y=1', page])
+    expect(hops).toEqual(['https://share.temu.com/x?y=1', page])
+    expect(got.url.href).toBe(page)
+    expect(got.res?.status).toBe(200)
+    expect(got.hops).toBe(2)
+  })
+
+  test('a redirect somewhere private is not followed', async () => {
+    const got = await followLink(start, async () => redirect('http://127.0.0.1/admin'), {})
+    expect(got.res).toBeNull()
+    expect(got.url.href).toBe(start.href)
+  })
+
+  test('a relative redirect stays on the same site', async () => {
+    const got = await followLink(start, async (url) => (url === start.href ? redirect('/goods.html?goods_id=601099512345678') : html()), {})
+    expect(got.url.href).toBe('https://temu.to/goods.html?goods_id=601099512345678')
+  })
+
+  test('endless redirects stop after five', async () => {
+    let n = 0
+    const got = await followLink(start, async () => redirect(`https://loop.example.com/${++n}`), {})
+    expect(got.res).toBeNull()
+    expect(n).toBe(6)
   })
 })
