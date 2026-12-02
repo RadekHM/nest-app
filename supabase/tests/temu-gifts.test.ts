@@ -110,9 +110,13 @@ describe('Temu', () => {
     expect(rows[0].n).toBe(2)
   })
 
-  test('items without a number are fine, and numbers are digits only', async () => {
+  test('items without a number are fine; numbers are digits, codes are like PG1401549', async () => {
     await add(asRadek, temu, 'Something from a short link', { link: 'https://temu.to/k/abc' })
-    await expect(add(asRadek, temu, 'Bad', { temu_id: 'abc123' })).rejects.toThrow(/check/)
+    await add(asRadek, temu, 'Shoe bag', { temu_id: 'PG1401549' })
+    await expect(add(asDidem, temu, 'Shoe bag again', { temu_id: 'PG1401549' })).rejects.toThrow(/list_items_temu_open_idx/)
+    for (const bad of ['abc123', 'pg1401549', 'PGX1401549', 'P1401549']) {
+      await expect(add(asRadek, temu, 'Bad', { temu_id: bad })).rejects.toThrow(/check/)
+    }
   })
 
   test('nothing secret, and no gift fields', async () => {

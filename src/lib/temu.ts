@@ -29,13 +29,40 @@ export function isTemuLink(link: string): boolean {
   }
 }
 
-/** A page for an item number alone (Temu's "Copy ID"). */
-export const temuLink = (id: string) => `https://www.temu.com/goods.html?goods_id=${id}`
+/** Temu's short item codes, as its "Copy ID" gives them: "PG1401549". */
+const CODE = /^[A-Z]{2}\d{5,12}$/
+
+/**
+ * A page for an item number or code alone. A code has no page of its own,
+ * so it opens Temu's search for it.
+ */
+export const temuLink = (id: string) =>
+  CODE.test(id)
+    ? `https://www.temu.com/search_result.html?search_key=${id}`
+    : `https://www.temu.com/goods.html?goods_id=${id}`
+
+/**
+ * A product page without everything Temu adds after the "?" (where it came
+ * from, ads, a share token): "https://www.temu.com/no-en/…-g-601100218100590.html".
+ * Other links stay as they are.
+ */
+export function cleanTemuLink(link: string): string {
+  try {
+    const url = new URL(link)
+    if (isTemuLink(link) && /-g-\d{6,20}\.html$/i.test(url.pathname)) return `${url.origin}${url.pathname}`
+  } catch {
+    // Not a link: leave it.
+  }
+  return link
+}
 
 // A bare item number, maybe with a word before it: "601099512345678",
 // "ID: 601099512345678", "Goods ID 601099512345678". Nine digits or more, so
 // a price like "1200" never counts.
-const BARE_ID = /(?:^|\s)(?:(?:goods\s*)?id\s*[:#]?\s*)?(\d{9,20})(?=[\s.,!]|$)/i
+const BARE_ID = /(?:^|\s)(?:(?:goods\s*|item\s*)?id\s*[:#]?\s*)?(\d{9,20})(?=[\s.,!]|$)/i
+
+// Or the code Temu's "Copy ID" gives, maybe after "ID:": "PG1401549".
+const BARE_CODE = /(?:^|\s)(?:(?:goods\s*|item\s*)?id\s*[:#]?\s*)?([a-z]{2}\d{5,12})(?=[\s.,!]|$)/i
 
 export interface ReadTemu extends ReadWish {
   /** Temu's number for the item, when the text or link says it. */
@@ -50,9 +77,9 @@ export interface ReadTemu extends ReadWish {
 export function readTemu(text: string, ignore: Found[] = []): ReadTemu | null {
   let rest = text.trim().replace(/\s+/g, ' ')
   let temuId: string | null = null
-  const bare = rest.match(BARE_ID)
+  const bare = rest.match(BARE_ID) ?? rest.match(BARE_CODE)
   if (bare) {
-    temuId = bare[1]
+    temuId = bare[1].toUpperCase()
     rest = (rest.slice(0, bare.index) + rest.slice((bare.index ?? 0) + bare[0].length)).trim()
   }
   if (!rest) {
@@ -62,7 +89,10 @@ export function readTemu(text: string, ignore: Found[] = []): ReadTemu | null {
   }
   const read = readWish(rest, ignore)
   if (!read) return null
-  if (read.link) temuId = temuIdOf(read.link) ?? temuId
+  if (read.link) {
+    temuId = temuIdOf(read.link) ?? temuId
+    read.link = cleanTemuLink(read.link)
+  }
   if (!read.link && temuId) read.link = temuLink(temuId)
   // Temu's share text ("Check this out on Temu…") isn't a name.
   const sharedWords = !read.guessed && read.link !== null && /\btemu\b/i.test(read.name)
@@ -105,7 +135,7 @@ export function fromTemuPage(read: ReadTemu, info: LinkInfo | null) {
     currency: read.price !== null ? read.currency : (info?.currency ?? null),
     image: info?.image ?? null,
     // The page's own address, when the link was a share link.
-    link: info?.url && isTemuLink(info.url) && temuIdOf(info.url) ? info.url.slice(0, 500) : read.link,
+    link: info?.url && isTemuLink(info.url) && temuIdOf(info.url) ? cleanTemuLink(info.url).slice(0, 500) : read.link,
     temuId,
   }
 }

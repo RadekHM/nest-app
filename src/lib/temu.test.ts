@@ -42,9 +42,42 @@ describe('Temu item numbers', () => {
 })
 
 describe('reading the Temu box', () => {
-  test('a product link', () => {
+  test('a product link, kept without what Temu adds after the ?', () => {
     const read = readTemu(PAGE)
-    expect(read).toMatchObject({ name: 'Adjustable phone stand aluminum alloy', link: PAGE, temuId: ID, guessed: true })
+    expect(read).toMatchObject({
+      name: 'Adjustable phone stand aluminum alloy',
+      link: `https://www.temu.com/no-en/adjustable-phone-stand-aluminum-alloy-desktop-holder-g-${ID}.html`,
+      temuId: ID,
+      guessed: true,
+    })
+  })
+
+  test('a long link copied from the browser, with ads and a share token', () => {
+    const long =
+      'https://www.temu.com/no-en/sturdy-washing-machine-bag-for-shoes-of--kind-features-a-zipper-closure-and-a-soft-protective-interior-perfect-for-sneakers-and-day-footwear-laundry-wash-bag-ideal-for-mothers-day-laundry-bags-g-601100218100590.html' +
+      '?_oak_mp_inf=EO7W5&amp;top_gallery_url=https%3A%2F%2Fimg.kwcdn.com%2Fx.jpeg&amp;share_token=abc' +
+      '&amp;_x_ads_channel=google'.repeat(30)
+    expect(readTemu(long)).toMatchObject({
+      name: 'Sturdy washing machine bag',
+      temuId: '601100218100590',
+      link: 'https://www.temu.com/no-en/sturdy-washing-machine-bag-for-shoes-of--kind-features-a-zipper-closure-and-a-soft-protective-interior-perfect-for-sneakers-and-day-footwear-laundry-wash-bag-ideal-for-mothers-day-laundry-bags-g-601100218100590.html',
+    })
+  })
+
+  test('Temu’s share link', () => {
+    expect(readTemu('https://share.temu.com/ZaapaKAo38B')).toMatchObject({ name: 'Temu item', temuId: null, link: 'https://share.temu.com/ZaapaKAo38B' })
+  })
+
+  test('the code Temu’s Copy ID gives', () => {
+    for (const text of ['PG1401549', 'pg1401549', 'ID: PG1401549', 'Item ID PG1401549']) {
+      expect(readTemu(text)).toMatchObject({
+        name: 'Temu item',
+        temuId: 'PG1401549',
+        link: 'https://www.temu.com/search_result.html?search_key=PG1401549',
+        guessed: true,
+      })
+    }
+    expect(readTemu('Shoe bag PG1401549 39 kr')).toMatchObject({ name: 'Shoe bag', temuId: 'PG1401549', price: 39 })
   })
 
   test('a link with Temu’s own words around it', () => {
@@ -96,7 +129,7 @@ describe('what Temu’s page adds', () => {
   test('a share link finds its number and page from where it leads', () => {
     const read = readTemu('https://temu.to/k/eabc123')!
     const filled = fromTemuPage(read, { name: null, image: null, price: null, currency: null, url: PAGE })
-    expect(filled).toMatchObject({ temuId: ID, link: PAGE, name: 'Temu item' })
+    expect(filled).toMatchObject({ temuId: ID, link: PAGE.split('?')[0], name: 'Temu item' })
   })
 
   test('the page’s title, picture and price, without overriding what was typed', () => {

@@ -91,6 +91,16 @@ describe('the Temu tab', () => {
     await waitFor(() => expect(list.items.find((i) => i.name === 'Temu item')).toMatchObject({ temu_id: ID, link: PAGE }))
   })
 
+  test('a code from Temu’s Copy ID, and the same code again', async () => {
+    const { list } = open([temu('Shoe bag', { temu_id: 'PG1401549', added_by: DIDEM.id })])
+    await screen.findByText(/for the next order/)
+    type('pg1401549')
+    expect(await screen.findByText('Didem added this already')).toBeInTheDocument()
+    type('PG1401550')
+    submit()
+    await waitFor(() => expect(list.items.find((i) => i.temu_id === 'PG1401550')).toMatchObject({ name: 'Temu item', link: expect.stringContaining('search_key=PG1401550') }))
+  })
+
   test('the same item twice: says who added it, and +1 wants two', async () => {
     const { list } = open([temu('Phone stand', { temu_id: ID, added_by: DIDEM.id })])
     await screen.findByText(/for the next order/)
