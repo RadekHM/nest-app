@@ -6,6 +6,7 @@ import { useReady } from '../../lib/nest-context'
 import { readLocal, writeLocal } from '../../lib/storage'
 import { useToast } from '../../lib/toast-context'
 import { useClaims } from '../../lib/useClaims'
+import { clearShared, readShared } from '../../lib/share'
 import { useLinkLookUp } from '../../lib/useLinkLookUp'
 import { useListId } from '../../lib/useListId'
 import { useLiveList } from '../../lib/useLiveList'
@@ -394,7 +395,9 @@ function AddWish({
   /** Fills in what the shop page said, for a wish added before it answered. */
   onFill: (id: string, patch: ItemPatch) => void
 }) {
-  const [text, setText] = useState('')
+  // Shared from another app: it waits here, ready to add.
+  const [text, setText] = useState(() => readShared() ?? '')
+  useEffect(() => clearShared(), [])
   const [ignore, setIgnore] = useState<Found[]>([])
   const [love, setLove] = useState<Love>(DEFAULT_LOVE)
   const input = useRef<HTMLInputElement>(null)

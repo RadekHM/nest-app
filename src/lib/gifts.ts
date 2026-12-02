@@ -83,22 +83,24 @@ export function giftsLead(open: Pick<ListItem, 'gift_for' | 'price' | 'currency'
  * The next occasion that has gifts still to buy, when it's close:
  * "Christmas in 23 days: 3 people still to buy for".
  */
-export function nextOccasionText(
+export function nextOccasion(
   open: Pick<ListItem, 'gift_for' | 'occasion_id'>[],
   occasions: Occasion[],
   today: Date,
   soonDays = SOON_DAYS,
-): string | null {
+): { occasion: Occasion; text: string } | null {
   for (const o of upcoming(occasions, today)) {
     if (daysUntil(o, today) > soonDays) return null
     const gifts = open.filter((g) => g.occasion_id === o.id)
     if (!gifts.length) continue
     const people = new Set(gifts.map((g) => (g.gift_for ? key(g.gift_for) : ''))).size
     const left = people > 1 ? `${people} people still to buy for` : `${gifts.length} ${gifts.length === 1 ? 'gift' : 'gifts'} still to buy`
-    return `${o.name} ${whenText(o, today)}: ${left}`
+    return { occasion: o, text: `${o.name} ${whenText(o, today)}: ${left}` }
   }
   return null
 }
+
+export const nextOccasionText = (...args: Parameters<typeof nextOccasion>) => nextOccasion(...args)?.text ?? null
 
 /** The Home card's word on Gifts: "3 gifts to buy". */
 export function giftsBlurb(open: number): string | null {

@@ -35,6 +35,13 @@ export default defineConfig({
         orientation: 'portrait',
         background_color: '#F2F5EE',
         theme_color: '#F2F5EE',
+        // Android: Nest shows up in the Share menu (the Temu app, shops,
+        // the browser). What's shared opens in Wishes, in its add box.
+        share_target: {
+          action: base,
+          method: 'GET',
+          params: { title: 'shared_title', text: 'shared_text', url: 'shared_url' },
+        },
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },

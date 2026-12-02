@@ -5,10 +5,11 @@
 // who bought them and fold away for 30 days.
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Occasion } from '../../lib/api'
-import { giftsLead, groupByPerson, initialsOf, NAME_MAX, nextOccasionText, peopleOf, tidyName } from '../../lib/gifts'
+import { giftsLead, groupByPerson, initialsOf, NAME_MAX, nextOccasion, peopleOf, tidyName } from '../../lib/gifts'
 import type { ItemPatch, ListItem } from '../../lib/live-list'
 import { useReady } from '../../lib/nest-context'
 import { useToast } from '../../lib/toast-context'
+import { clearShared, readShared } from '../../lib/share'
 import { useLinkLookUp } from '../../lib/useLinkLookUp'
 import { useListId } from '../../lib/useListId'
 import { useLiveList } from '../../lib/useLiveList'
@@ -60,7 +61,7 @@ function GiftList({ listId, tabs }: { listId: string; tabs: ReactNode }) {
 
   const view = splitBought(list.items, now)
   const groups = groupByPerson(view.open, rates)
-  const soon = nextOccasionText(view.open, occasions, now)
+  const soon = nextOccasion(view.open, occasions, now)
 
   const whoAdded = (item: ListItem) => (item.added_by === me ? 'You' : (byId.get(item.added_by ?? '')?.display_name ?? 'Someone'))
 
@@ -117,7 +118,12 @@ function GiftList({ listId, tabs }: { listId: string; tabs: ReactNode }) {
       <header className="wishes__head">
         <h1 className="screen__title">Wishes</h1>
         <p className="screen__lead">{list.loaded ? giftsLead(view.open, rates) : 'Fetching the gifts…'}</p>
-        {soon && <p className="gifts__soon pop-in">{soon}</p>}
+        {soon && (
+          <p className={`gifts__soon pop-in${soon.occasion.kind === 'christmas' ? ' gifts__soon--snow' : ''}`}>
+            {soon.occasion.kind === 'christmas' && <Snow />}
+            {soon.text}
+          </p>
+        )}
         {bows > 0 && <TyingBow key={bows} />}
       </header>
 
@@ -219,7 +225,9 @@ function AddGift({
   onAdd: (gift: NewGift) => string
   onFill: (id: string, patch: ItemPatch) => void
 }) {
-  const [text, setText] = useState('')
+  // Shared from another app: it waits here, ready to add.
+  const [text, setText] = useState(() => readShared() ?? '')
+  useEffect(() => clearShared(), [])
   const [ignore, setIgnore] = useState<Found[]>([])
   // Who and when stay picked after adding, for several gifts for Mum in a row.
   const [person, setPerson] = useState('')
@@ -406,6 +414,17 @@ function TyingBow() {
       <path d="M22 15l-6 13M22 15l6 13" stroke="#D07085" strokeWidth="3" strokeLinecap="round" />
       <circle cx="22" cy="15" r="3.6" fill="#D07085" />
     </svg>
+  )
+}
+
+/** Christmas close by: a few flakes drift down over its line. */
+function Snow() {
+  return (
+    <span className="gifts__snow" aria-hidden="true">
+      {[0, 1, 2, 3, 4].map((i) => (
+        <i key={i} />
+      ))}
+    </span>
   )
 }
 
