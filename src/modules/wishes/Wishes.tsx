@@ -33,25 +33,68 @@ import {
   upcoming,
   type Shelf,
 } from '../../lib/wishes'
+import { Basket } from './Basket'
 import { ComingUp, OccasionsSheet } from './Occasions'
-import { Hearts, LinkIcon, LockIcon, Picture } from './parts'
+import { Hearts, LinkIcon, LockIcon, ParcelIcon, Picture, PlusIcon } from './parts'
 import { WishSheet } from './WishSheet'
 import './Wishes.css'
 
 const SHELF_KEY = 'nest.wishes.shelf'
 
+/** The tabs along the top: the three shelves, then the Temu basket. */
+export type Tab = Shelf | 'temu'
+
 export function Wishes() {
+  const { data } = useReady()
+  const partner = partnerOf(data.members, data.me.id)
+  const [tab, setTab] = useState<Tab>(() => {
+    const saved = readLocal(SHELF_KEY)
+    return saved === 'mine' || saved === 'theirs' || saved === 'temu' ? saved : 'ours'
+  })
+  const current: Tab = tab === 'theirs' && !partner ? 'ours' : tab
+  const pick = (t: Tab) => {
+    setTab(t)
+    writeLocal(SHELF_KEY, t === 'ours' ? null : t)
+  }
+  const tabs = <WishTabs current={current} me={data.me} partner={partner} onPick={pick} />
+  if (current === 'temu') return <Basket tabs={tabs} />
+  return <Shelves shelf={current} tabs={tabs} />
+}
+
+function Shelves({ shelf, tabs }: { shelf: Shelf; tabs: ReactNode }) {
   const { id, failed } = useListId('wishes')
-  if (id) return <WishList listId={id} />
+  if (id) return <WishList listId={id} current={shelf} tabs={tabs} />
   return (
-    <main className="screen rise">
+    <main className="screen wishes rise">
       <h1 className="screen__title">Wishes</h1>
+      {tabs}
       <p className="screen__lead">{failed ? "We couldn't open the wishes. Check the connection and try again." : 'Opening the wishes…'}</p>
     </main>
   )
 }
 
-function WishList({ listId }: { listId: string }) {
+function WishTabs({ current, me, partner, onPick }: { current: Tab; me: Profile; partner: Profile | undefined; onPick: (t: Tab) => void }) {
+  return (
+    <div className="wish-shelves" role="tablist" aria-label="Shelves">
+      <ShelfTab on={current === 'ours'} onClick={() => onPick('ours')} label="Ours">
+        <NestIcon /> Ours
+      </ShelfTab>
+      <ShelfTab on={current === 'mine'} onClick={() => onPick('mine')} label="Mine">
+        <BirdAvatar bird={me.avatar} size={22} decorative /> Mine
+      </ShelfTab>
+      {partner && (
+        <ShelfTab on={current === 'theirs'} onClick={() => onPick('theirs')} label={partner.display_name}>
+          <BirdAvatar bird={partner.avatar} size={22} decorative /> {partner.display_name}
+        </ShelfTab>
+      )}
+      <ShelfTab on={current === 'temu'} onClick={() => onPick('temu')} label="Temu">
+        <ParcelIcon /> Temu
+      </ShelfTab>
+    </div>
+  )
+}
+
+function WishList({ listId, current, tabs }: { listId: string; current: Shelf; tabs: ReactNode }) {
   const { api, data } = useReady()
   const toast = useToast()
   const me = data.me.id
@@ -62,16 +105,6 @@ function WishList({ listId }: { listId: string }) {
   const days = useOccasions()
   const partner = partnerOf(data.members, me)
   const byId = useMemo(() => new Map(data.members.map((m) => [m.id, m])), [data.members])
-
-  const [shelf, setShelf] = useState<Shelf>(() => {
-    const saved = readLocal(SHELF_KEY)
-    return saved === 'mine' || saved === 'theirs' ? saved : 'ours'
-  })
-  const current: Shelf = shelf === 'theirs' && !partner ? 'ours' : shelf
-  const pick = (s: Shelf) => {
-    setShelf(s)
-    writeLocal(SHELF_KEY, s === 'ours' ? null : s)
-  }
 
   // Opened just now: plenty for "the last 30 days".
   const [now] = useState(() => new Date())
@@ -188,19 +221,7 @@ function WishList({ listId }: { listId: string }) {
 
       <ComingUp occasions={days.occasions} claims={claims.byWish.values()} me={me} today={now} onOpen={(start) => setOurDays({ start })} />
 
-      <div className="wish-shelves" role="tablist" aria-label="Shelves">
-        <ShelfTab on={current === 'ours'} onClick={() => pick('ours')} label="Ours">
-          <NestIcon /> Ours
-        </ShelfTab>
-        <ShelfTab on={current === 'mine'} onClick={() => pick('mine')} label="Mine">
-          <BirdAvatar bird={data.me.avatar} size={22} decorative /> Mine
-        </ShelfTab>
-        {partner && (
-          <ShelfTab on={current === 'theirs'} onClick={() => pick('theirs')} label={partner.display_name}>
-            <BirdAvatar bird={partner.avatar} size={22} decorative /> {partner.display_name}
-          </ShelfTab>
-        )}
-      </div>
+      {tabs}
 
       <AddWish shelf={current} partner={partner} onAdd={add} onFill={(id, patch) => list.change(id, patch)} />
 
@@ -835,14 +856,6 @@ function LuckyBird({ shelf, partner }: { shelf: Shelf; partner: Profile | undefi
 // ---------------------------------------------------------------------------
 // Icons
 // ---------------------------------------------------------------------------
-
-function PlusIcon() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
-      <path d="M12 5v14M5 12h14" />
-    </svg>
-  )
-}
 
 function GripIcon() {
   return (

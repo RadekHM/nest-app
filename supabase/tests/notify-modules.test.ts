@@ -50,12 +50,29 @@ const waiting = async () =>
       `select recipient, actor, kind, mode, data from public.notification_events where taken_at is null order by id`,
     )
   ).rows
+/**
+ * In the real thing "now" is the clock, so what take_notifications() plans
+ * (the 10:00 lines) is made at the time it runs. Here the time is pretend, so
+ * the events it makes get the pretend time too; otherwise they'd look like
+ * they came after the run once the real date passes the tests' dates.
+ */
+async function atPretendTime<T>(when: string, run: () => Promise<T>): Promise<T> {
+  await db.query(`alter table public.notification_events alter column created_at set default '${oslo(when)}'::timestamptz`)
+  try {
+    return await run()
+  } finally {
+    await db.query(`alter table public.notification_events alter column created_at set default now()`)
+  }
+}
+
 const take = async (when: string) =>
   (
-    await asSender(() =>
-      db.query<{ recipient: string; push_kind: string; events: { kind: string; data: Record<string, unknown> }[] }>(
-        `select * from public.take_notifications($1)`,
-        [oslo(when)],
+    await atPretendTime(when, () =>
+      asSender(() =>
+        db.query<{ recipient: string; push_kind: string; events: { kind: string; data: Record<string, unknown> }[] }>(
+          `select * from public.take_notifications($1)`,
+          [oslo(when)],
+        ),
       ),
     )
   ).rows

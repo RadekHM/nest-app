@@ -45,7 +45,7 @@ export function jobFieldsOf(item: Partial<JobFields>): JobFields {
 
 export type Currency = 'NOK' | 'EUR' | 'USD'
 
-/** Used by Wishes only; groceries and jobs leave them empty. */
+/** Used by Wishes, Temu and Gifts only; groceries and jobs leave them empty. */
 export interface WishFields {
   /** Whose shelf it's on, or null for Ours. */
   wish_for: string | null
@@ -59,6 +59,12 @@ export interface WishFields {
   love: number | null
   /** Order inside a priority group, smallest first. */
   rank: number | null
+  /** Temu list: Temu's own number for the item, to spot it being added twice. */
+  temu_id: string | null
+  /** Gifts list: who it's for, as typed ("Mum"). */
+  gift_for: string | null
+  /** Gifts list: the occasion it's for, if any. */
+  occasion_id: string | null
 }
 
 export const NO_WISH_FIELDS: WishFields = {
@@ -70,6 +76,9 @@ export const NO_WISH_FIELDS: WishFields = {
   currency: null,
   love: null,
   rank: null,
+  temu_id: null,
+  gift_for: null,
+  occasion_id: null,
 }
 
 /** The wish columns of an item, filled in for an older row saved on the phone. */
@@ -84,6 +93,9 @@ export function wishFieldsOf(item: Partial<WishFields>): WishFields {
     currency: item.currency ?? null,
     love: item.love ?? null,
     rank: item.rank ?? null,
+    temu_id: item.temu_id ?? null,
+    gift_for: item.gift_for ?? null,
+    occasion_id: item.occasion_id ?? null,
   }
 }
 

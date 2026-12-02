@@ -6,17 +6,22 @@
   position: relative;
 }
 
-/* The three shelves: Ours, Mine and theirs. */
+/* The tabs: Ours, Mine, theirs and Temu. Slides sideways if they don't fit. */
 .wish-shelves {
   display: flex;
   gap: 6px;
   padding: 5px;
   border-radius: 24px;
   background: var(--surface-soft);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.wish-shelves::-webkit-scrollbar {
+  display: none;
 }
 
 .wish-shelf {
-  flex: 1;
+  flex: 1 0 auto;
   min-width: 0;
   min-height: 44px;
   display: inline-flex;
@@ -915,4 +920,146 @@
 
 .wish-sheet__for .wish-chip--on {
   background: var(--lilac-ink);
+}
+
+/* ---------------------------------------------------------------------------
+   Temu: the next order. Warm parcel colours.
+   --------------------------------------------------------------------------- */
+
+.wishes__add--temu {
+  background: var(--peach);
+}
+
+.wish-chip--warn {
+  min-height: 36px;
+  background: var(--butter);
+  color: var(--butter-ink);
+}
+
+.wishes__add--temu .wish-chip--read {
+  background: var(--surface);
+  color: var(--peach-ink);
+}
+
+.temu-card {
+  padding-right: 4px;
+}
+
+.temu-card .wish-picture--none {
+  background: var(--peach);
+  color: var(--peach-ink);
+}
+
+.temu-card__tick-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.temu-card__tick {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 3px solid var(--peach);
+  border-radius: 50%;
+  color: transparent;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+
+.temu-card__tick:hover,
+.temu-card--ticked .temu-card__tick {
+  background: var(--peach);
+  color: var(--peach-ink);
+}
+
+/* Ticked: the card slides off to the bought fold. */
+.temu-card--ticked {
+  animation: temu-away 0.35s 0.25s var(--ease-out) both;
+}
+@keyframes temu-away {
+  to {
+    opacity: 0;
+    transform: translateX(30px) scale(0.96);
+  }
+}
+
+.wishes__fold-note {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.wish-sheet__added {
+  color: var(--ink-soft);
+  font-weight: 700;
+}
+
+.temu-sheet__shorten {
+  align-self: flex-start;
+  margin-top: -8px;
+}
+
+.temu-sheet__many {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.temu-sheet__many .button {
+  min-width: 48px;
+  font-size: 1.3rem;
+}
+
+.temu-sheet__count {
+  min-width: 2ch;
+  text-align: center;
+  font-size: 1.3rem;
+  font-weight: 900;
+}
+
+.wishes__empty--temu {
+  background: var(--peach);
+  color: var(--peach-ink);
+}
+
+/* Adding something: a parcel drops in by the title and settles. */
+.dropping-parcel {
+  position: absolute;
+  top: 0;
+  right: 8px;
+  color: var(--peach-ink);
+  animation: parcel-drop 1.1s var(--spring) both;
+  pointer-events: none;
+}
+@keyframes parcel-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-30px) rotate(-20deg);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(6px) rotate(6deg);
+  }
+  70% {
+    transform: translateY(0) rotate(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(0) scale(0.8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .temu-card--ticked,
+  .dropping-parcel {
+    animation: none;
+  }
+  .dropping-parcel {
+    display: none;
+  }
 }

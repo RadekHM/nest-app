@@ -1,0 +1,154 @@
+// The Temu tab in Wishes: what we want in our next Temu order. Plain
+// functions, so they're easy to test; the screen is Basket.tsx.
+import type { LinkInfo, Rates } from './api'
+import type { ListItem } from './live-list'
+import { nameFromLink, readWish, totalOf, totalText, type Found, type ReadWish } from './wishes'
+
+/** Temu's own item numbers ("goods id") are long: 601099512345678. */
+const ID = String.raw`\d{6,20}`
+
+/** "https://www.temu.com/no/phone-stand-g-601099512345678.html" → "601099512345678". */
+export function temuIdOf(link: string): string | null {
+  let url: URL
+  try {
+    url = new URL(link)
+  } catch {
+    return null
+  }
+  const fromPath = url.pathname.match(new RegExp(`-g-(${ID})\\.html$`, 'i'))
+  if (fromPath) return fromPath[1]
+  const fromQuery = url.searchParams.get('goods_id') ?? url.searchParams.get('goodsId')
+  return fromQuery && new RegExp(`^${ID}$`).test(fromQuery) ? fromQuery : null
+}
+
+export function isTemuLink(link: string): boolean {
+  try {
+    return /(^|\.)temu\.(com|to)$/i.test(new URL(link).hostname)
+  } catch {
+    return false
+  }
+}
+
+/** A page for an item number alone (Temu's "Copy ID"). */
+export const temuLink = (id: string) => `https://www.temu.com/goods.html?goods_id=${id}`
+
+// A bare item number, maybe with a word before it: "601099512345678",
+// "ID: 601099512345678", "Goods ID 601099512345678". Nine digits or more, so
+// a price like "1200" never counts.
+const BARE_ID = /(?:^|\s)(?:(?:goods\s*)?id\s*[:#]?\s*)?(\d{9,20})(?=[\s.,!]|$)/i
+
+export interface ReadTemu extends ReadWish {
+  /** Temu's number for the item, when the text or link says it. */
+  temuId: string | null
+}
+
+/**
+ * Reads what was pasted into the Temu box: a Temu link (with or without
+ * Temu's own words around it), an item number, or a name and price typed
+ * by hand like any wish. Temu's long titles are shortened.
+ */
+export function readTemu(text: string, ignore: Found[] = []): ReadTemu | null {
+  let rest = text.trim().replace(/\s+/g, ' ')
+  let temuId: string | null = null
+  const bare = rest.match(BARE_ID)
+  if (bare) {
+    temuId = bare[1]
+    rest = (rest.slice(0, bare.index) + rest.slice((bare.index ?? 0) + bare[0].length)).trim()
+  }
+  if (!rest) {
+    if (!temuId) return null
+    // Only a number: name it for now; Temu's page can say better.
+    return { name: 'Temu item', price: null, currency: null, link: temuLink(temuId), words: {}, guessed: true, temuId }
+  }
+  const read = readWish(rest, ignore)
+  if (!read) return null
+  if (read.link) temuId = temuIdOf(read.link) ?? temuId
+  if (!read.link && temuId) read.link = temuLink(temuId)
+  // Temu's share text ("Check this out on Temu…") isn't a name.
+  const sharedWords = !read.guessed && read.link !== null && /\btemu\b/i.test(read.name)
+  const guessed = read.guessed || sharedWords
+  const name = guessed ? (read.link ? nameFromLink(read.link) : null) : read.name
+  return { ...read, name: shortTitle(name ?? 'Temu item'), guessed, temuId }
+}
+
+const SHORT = 40
+
+/**
+ * Temu's titles are long: "1pc Adjustable Phone Stand, Aluminum Alloy
+ * Desktop Holder For iPhone…" → "Adjustable Phone Stand". Keeps the part
+ * before the first comma or dash, without a leading "1pc", and at most
+ * about 40 letters, cut between words.
+ */
+export function shortTitle(title: string): string {
+  let t = title
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^\d+\s*(pcs?|pieces?|sets?|pairs?)\b[\s,/-]*/i, '')
+  const cut = t.search(/,| \| | - | – | — |\s\(| with | for /i)
+  if (cut > 3) t = t.slice(0, cut)
+  t = t.trim()
+  if (t.length > SHORT) {
+    const words = t.slice(0, SHORT + 1).split(' ')
+    t = words.length > 1 ? words.slice(0, -1).join(' ') : t.slice(0, SHORT)
+  }
+  t = t.replace(/[\s,.;:–—-]+$/, '')
+  if (!t) return 'Temu item'
+  return /[A-Z]/.test(t.split(' ')[0].slice(1)) ? t : t.charAt(0).toUpperCase() + t.slice(1)
+}
+
+/** What Temu's page adds to what was pasted: never overriding what was typed. */
+export function fromTemuPage(read: ReadTemu, info: LinkInfo | null) {
+  const temuId = read.temuId ?? (info?.url ? temuIdOf(info.url) : null)
+  return {
+    name: read.guessed && info?.name ? shortTitle(info.name) : read.name,
+    price: read.price ?? info?.price ?? null,
+    currency: read.price !== null ? read.currency : (info?.currency ?? null),
+    image: info?.image ?? null,
+    // The page's own address, when the link was a share link.
+    link: info?.url && isTemuLink(info.url) && temuIdOf(info.url) ? info.url.slice(0, 500) : read.link,
+    temuId,
+  }
+}
+
+/** The item already wanted under this number, if any. */
+export function wantedAlready<T extends Pick<ListItem, 'id' | 'done_at' | 'temu_id'>>(items: T[], temuId: string | null, except?: string): T | null {
+  if (!temuId) return null
+  return items.find((i) => i.temu_id === temuId && i.done_at === null && i.id !== except) ?? null
+}
+
+// ---------------------------------------------------------------------------
+// What's shown
+// ---------------------------------------------------------------------------
+
+const DAY_MS = 86_400_000
+
+/** Bought items stay in the fold this long. */
+export const BOUGHT_DAYS = 30
+
+type Shown = Pick<ListItem, 'done_at' | 'created_at'>
+
+/** Still wanted (oldest first, like a basket), and bought lately (newest first). */
+export function splitBasket<T extends Shown>(items: T[], now: Date): { open: T[]; bought: T[] } {
+  const since = new Date(now.getTime() - BOUGHT_DAYS * DAY_MS).toISOString()
+  const open = items.filter((i) => i.done_at === null).sort((a, b) => (a.created_at < b.created_at ? -1 : 1))
+  const bought = items
+    .filter((i): i is T & { done_at: string } => i.done_at !== null && i.done_at >= since)
+    .sort((a, b) => (a.done_at < b.done_at ? 1 : -1))
+  return { open, bought }
+}
+
+/** What the next order comes to, counting how many of each: "About 640 kr". */
+export function basketTotal(items: Pick<ListItem, 'price' | 'currency' | 'quantity'>[], rates: Rates): string | null {
+  return totalText(totalOf(items.map((i) => ({ price: i.price === null ? null : i.price * i.quantity, currency: i.currency })), rates))
+}
+
+/** "12 for the next order · About 640 kr". */
+export function basketLead(count: number, total: string | null): string {
+  if (!count) return 'What we want in the next Temu order'
+  return `${count} for the next order${total ? ` · ${total}` : ''}`
+}
+
+/** The Home card: "Temu: 12 for the next order". */
+export function temuBlurb(count: number): string | null {
+  return count ? `Temu: ${count} for the next order` : null
+}

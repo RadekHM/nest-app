@@ -198,6 +198,8 @@ export function fakeTiles(g: Champion, a: Champion): Tile[] {
 }
 
 export const LIST_ID = 'list-1'
+export const TEMU_LIST_ID = 'list-temu'
+export const GIFT_LIST_ID = 'list-gifts'
 
 /** A grocery item as the server would send it. */
 export function itemRow(name: string, extra: Partial<ListItem> = {}): ListItem {
@@ -432,6 +434,8 @@ export function fakeApi(opts: Options = {}) {
     // One list on the fake server is enough: a test opens one module at a time.
     todoList: vi.fn(async () => ({ id: LIST_ID, name: 'To-dos' })),
     wishList: vi.fn(async () => ({ id: LIST_ID, name: 'Wishes' })),
+    temuList: vi.fn(async () => ({ id: TEMU_LIST_ID, name: 'Temu' })),
+    giftList: vi.fn(async () => ({ id: GIFT_LIST_ID, name: 'Gifts' })),
     wishClaims: vi.fn(async () => {
       if (list.offline) throw new Error('offline')
       return list.claims.map((c) => ({ ...c }))

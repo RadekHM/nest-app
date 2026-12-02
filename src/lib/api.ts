@@ -144,6 +144,8 @@ export interface LinkInfo {
   image: string | null
   price: number | null
   currency: Currency | null
+  /** Where the link led, when it went somewhere else (share links do). */
+  url?: string | null
 }
 
 /** Kroner per unit of each foreign currency we have a rate for. */
@@ -226,7 +228,7 @@ async function listOfKind(kind: string): Promise<ListRow> {
 }
 
 const ITEM_COLUMNS =
-  'id, list_id, name, quantity, got, unit, note, section, added_by, done_at, done_by, created_at, updated_at, due_on, assigned_to, repeat_every, repeat_unit, take_turns, wish_for, secret_from, link, image_url, price, currency, love, rank'
+  'id, list_id, name, quantity, got, unit, note, section, added_by, done_at, done_by, created_at, updated_at, due_on, assigned_to, repeat_every, repeat_unit, take_turns, wish_for, secret_from, link, image_url, price, currency, love, rank, temu_id, gift_for, occasion_id'
 
 /** Postgres numeric can arrive as text; the app keeps prices as numbers. */
 function itemFrom(row: unknown): ListItem {
@@ -401,6 +403,16 @@ export const api = {
     return listOfKind('wishes')
   },
 
+  /** What we want in the next Temu order. */
+  temuList(): Promise<ListRow> {
+    return listOfKind('temu')
+  },
+
+  /** Presents for people outside the app. */
+  giftList(): Promise<ListRow> {
+    return listOfKind('gifts')
+  },
+
   async listItems(listId: string): Promise<ListItem[]> {
     const { data, error } = await supabase.from('list_items').select(ITEM_COLUMNS).eq('list_id', listId).order('created_at')
     if (error) throw error
@@ -569,7 +581,7 @@ export const api = {
     const { data, error } = await supabase.functions.invoke('read-link', { body: { action: 'read', url } })
     if (error || !data) return null
     const info = data as LinkInfo
-    return info.name || info.image || info.price !== null ? info : null
+    return info.name || info.image || info.price !== null || info.url ? info : null
   },
 
   /** Asks the Edge Function to fetch today's rates if the ones we have are old. Best effort. */
