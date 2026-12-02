@@ -941,21 +941,21 @@
   color: var(--peach-ink);
 }
 
-.temu-card {
+.tick-card {
   padding-right: 4px;
 }
 
-.temu-card .wish-picture--none {
+.tick-card--temu .wish-picture--none {
   background: var(--peach);
   color: var(--peach-ink);
 }
 
-.temu-card__tick-wrap {
+.tick-card__wrap {
   position: relative;
   flex-shrink: 0;
 }
 
-.temu-card__tick {
+.tick-card__tick {
   width: 44px;
   height: 44px;
   display: flex;
@@ -969,14 +969,14 @@
     color 0.2s;
 }
 
-.temu-card__tick:hover,
-.temu-card--ticked .temu-card__tick {
+.tick-card__tick:hover,
+.tick-card--ticked .tick-card__tick {
   background: var(--peach);
   color: var(--peach-ink);
 }
 
 /* Ticked: the card slides off to the bought fold. */
-.temu-card--ticked {
+.tick-card--ticked {
   animation: temu-away 0.35s 0.25s var(--ease-out) both;
 }
 @keyframes temu-away {
@@ -999,23 +999,23 @@
   font-weight: 700;
 }
 
-.temu-sheet__shorten {
+.item-sheet__shorten {
   align-self: flex-start;
   margin-top: -8px;
 }
 
-.temu-sheet__many {
+.item-sheet__many {
   display: flex;
   align-items: center;
   gap: 12px;
 }
 
-.temu-sheet__many .button {
+.item-sheet__many .button {
   min-width: 48px;
   font-size: 1.3rem;
 }
 
-.temu-sheet__count {
+.item-sheet__count {
   min-width: 2ch;
   text-align: center;
   font-size: 1.3rem;
@@ -1055,11 +1055,184 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .temu-card--ticked,
+  .tick-card--ticked,
   .dropping-parcel {
     animation: none;
   }
   .dropping-parcel {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Gifts: presents for other people, by who they're for. Ribbon pinks.
+   --------------------------------------------------------------------------- */
+
+.wishes__add--gift {
+  background: var(--lilac);
+}
+
+.wishes__add--gift .wish-chip--read {
+  background: var(--surface);
+}
+
+/* Who it's for and when, under the box. They stay picked between gifts. */
+.gifts__pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 2px;
+}
+
+.gifts__pick .wish-chip {
+  min-height: 36px;
+  background: var(--surface);
+}
+
+.gifts__pick .wish-chip--on {
+  background: var(--lilac-ink);
+  color: var(--surface);
+}
+
+.gifts__pick-label {
+  min-width: 40px;
+  color: var(--lilac-ink);
+  font-size: 0.85rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.gifts__name {
+  flex: 1 1 140px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+}
+
+.gifts__soon {
+  display: inline-block;
+  margin: 6px 0 0;
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: var(--butter);
+  color: var(--butter-ink);
+  font-weight: 800;
+}
+
+.gifts__person-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 900;
+}
+
+.gifts__badge {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #e58fa0;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 900;
+}
+
+.gifts__person-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gifts__person-total {
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.gifts__occasion {
+  color: var(--lilac-ink);
+}
+
+.tick-card--gift .wish-picture--none {
+  background: var(--lilac);
+  color: var(--lilac-ink);
+}
+
+.tick-card--gift .tick-card__tick {
+  border-color: var(--lilac);
+}
+
+.tick-card--gift .tick-card__tick:hover,
+.tick-card--gift.tick-card--ticked .tick-card__tick {
+  background: var(--lilac);
+  color: var(--lilac-ink);
+}
+
+.item-sheet__people {
+  margin-top: 6px;
+}
+
+.item-sheet__people .wish-chip {
+  min-height: 34px;
+}
+
+.wishes__empty--gifts {
+  background: var(--lilac);
+}
+
+/* Adding a gift: a bow ties itself by the title. */
+.tying-bow {
+  position: absolute;
+  top: 2px;
+  right: 8px;
+  animation: bow-fade 1.4s ease-out both;
+  pointer-events: none;
+}
+.tying-bow__left,
+.tying-bow__right {
+  transform-box: fill-box;
+  animation: bow-tie 0.6s var(--spring) both;
+}
+.tying-bow__left {
+  transform-origin: right center;
+}
+.tying-bow__right {
+  transform-origin: left center;
+  animation-delay: 0.1s;
+}
+@keyframes bow-tie {
+  from {
+    transform: scale(0);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@keyframes bow-fade {
+  0%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tying-bow {
     display: none;
   }
 }

@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { BirdAvatar } from '../../components/birds'
-import type { ClaimOp, LinkInfo, Occasion, Profile, WishClaim } from '../../lib/api'
+import type { ClaimOp, Occasion, Profile, WishClaim } from '../../lib/api'
 import type { ItemPatch, ListItem } from '../../lib/live-list'
 import { useReady } from '../../lib/nest-context'
 import { readLocal, writeLocal } from '../../lib/storage'
 import { useToast } from '../../lib/toast-context'
 import { useClaims } from '../../lib/useClaims'
+import { useLinkLookUp } from '../../lib/useLinkLookUp'
 import { useListId } from '../../lib/useListId'
 import { useLiveList } from '../../lib/useLiveList'
 import { useOccasions } from '../../lib/useOccasions'
@@ -14,6 +15,7 @@ import {
   bottomRank,
   DEFAULT_LOVE,
   formatPrice,
+  fromShopPage,
   gotItThemselves,
   groupByLove,
   LOVES,
@@ -34,22 +36,23 @@ import {
   type Shelf,
 } from '../../lib/wishes'
 import { Basket } from './Basket'
+import { Gifts } from './Gifts'
 import { ComingUp, OccasionsSheet } from './Occasions'
-import { Hearts, LinkIcon, LockIcon, ParcelIcon, Picture, PlusIcon } from './parts'
+import { GiftIcon, Hearts, LinkIcon, LockIcon, ParcelIcon, Picture, PlusIcon } from './parts'
 import { WishSheet } from './WishSheet'
 import './Wishes.css'
 
 const SHELF_KEY = 'nest.wishes.shelf'
 
-/** The tabs along the top: the three shelves, then the Temu basket. */
-export type Tab = Shelf | 'temu'
+/** The tabs along the top: the three shelves, then Gifts and the Temu basket. */
+export type Tab = Shelf | 'gifts' | 'temu'
 
 export function Wishes() {
   const { data } = useReady()
   const partner = partnerOf(data.members, data.me.id)
   const [tab, setTab] = useState<Tab>(() => {
     const saved = readLocal(SHELF_KEY)
-    return saved === 'mine' || saved === 'theirs' || saved === 'temu' ? saved : 'ours'
+    return saved === 'mine' || saved === 'theirs' || saved === 'gifts' || saved === 'temu' ? saved : 'ours'
   })
   const current: Tab = tab === 'theirs' && !partner ? 'ours' : tab
   const pick = (t: Tab) => {
@@ -58,6 +61,7 @@ export function Wishes() {
   }
   const tabs = <WishTabs current={current} me={data.me} partner={partner} onPick={pick} />
   if (current === 'temu') return <Basket tabs={tabs} />
+  if (current === 'gifts') return <Gifts tabs={tabs} />
   return <Shelves shelf={current} tabs={tabs} />
 }
 
@@ -87,6 +91,9 @@ function WishTabs({ current, me, partner, onPick }: { current: Tab; me: Profile;
           <BirdAvatar bird={partner.avatar} size={22} decorative /> {partner.display_name}
         </ShelfTab>
       )}
+      <ShelfTab on={current === 'gifts'} onClick={() => onPick('gifts')} label="Gifts">
+        <GiftIcon size={22} /> Gifts
+      </ShelfTab>
       <ShelfTab on={current === 'temu'} onClick={() => onPick('temu')} label="Temu">
         <ParcelIcon /> Temu
       </ShelfTab>
@@ -375,19 +382,6 @@ interface AddedWish {
   love: Love
 }
 
-/** What the shop page adds to what was typed: never overriding it. */
-function fromShop(read: NonNullable<ReturnType<typeof readWish>>, info: LinkInfo | null) {
-  // A pasted link alone is named from its address until the page says better.
-  const placeholder = read.guessed
-  return {
-    name: placeholder && info?.name ? info.name : read.name,
-    price: read.price ?? info?.price ?? null,
-    currency: read.price !== null ? read.currency : (info?.currency ?? null),
-    image: info?.image ?? null,
-    placeholder,
-  }
-}
-
 function AddWish({
   shelf,
   partner,
@@ -400,40 +394,14 @@ function AddWish({
   /** Fills in what the shop page said, for a wish added before it answered. */
   onFill: (id: string, patch: ItemPatch) => void
 }) {
-  const { api } = useReady()
   const [text, setText] = useState('')
   const [ignore, setIgnore] = useState<Found[]>([])
   const [love, setLove] = useState<Love>(DEFAULT_LOVE)
-  const [pages, setPages] = useState<Record<string, LinkInfo | null>>({})
-  const asked = useRef(new Map<string, Promise<LinkInfo | null>>())
   const input = useRef<HTMLInputElement>(null)
   const read = text.trim() ? readWish(text, ignore) : null
   const link = read?.link ?? null
-
-  const lookUp = useCallback(
-    (url: string) => {
-      let answer = asked.current.get(url)
-      if (!answer) {
-        answer = api.readLink(url).catch(() => null)
-        asked.current.set(url, answer)
-        void answer.then((info) => setPages((p) => ({ ...p, [url]: info })))
-      }
-      return answer
-    },
-    [api],
-  )
-
-  // Look the link up a moment after it's pasted.
-  useEffect(() => {
-    if (!link || asked.current.has(link)) return
-    const timer = window.setTimeout(() => void lookUp(link), 300)
-    return () => window.clearTimeout(timer)
-  }, [link, lookUp])
-
-  const known = link !== null && link in pages
-  const info = link && known ? pages[link] : null
-  const looking = link !== null && !known
-  const shown = read ? fromShop(read, info) : null
+  const { info, looking, known, lookUp } = useLinkLookUp(link)
+  const shown = read ? fromShopPage(read, info) : null
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -444,7 +412,7 @@ function AddWish({
       const before = read
       void lookUp(link).then((later) => {
         if (!later) return
-        const fill = fromShop(before, later)
+        const fill = fromShopPage(before, later)
         const patch: ItemPatch = {}
         if (fill.placeholder && later.name) patch.name = later.name
         if (fill.image) patch.image_url = fill.image

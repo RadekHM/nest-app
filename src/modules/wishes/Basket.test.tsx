@@ -35,10 +35,10 @@ afterEach(() => {
 })
 
 describe('the Temu tab', () => {
-  test('is the fourth tab, with the count and the total', async () => {
+  test('is the last tab, with the count and the total', async () => {
     open()
     expect(await screen.findByText('1 for the next order · 50 kr')).toBeInTheDocument()
-    expect(screen.getAllByRole('tab').map((t) => t.getAttribute('aria-label'))).toEqual(['Ours', 'Mine', 'Didem', 'Temu'])
+    expect(screen.getAllByRole('tab').map((t) => t.getAttribute('aria-label'))).toEqual(['Ours', 'Mine', 'Didem', 'Gifts', 'Temu'])
     expect(screen.getByRole('tab', { name: 'Temu' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByText('2 × 25 kr')).toBeInTheDocument()
   })
