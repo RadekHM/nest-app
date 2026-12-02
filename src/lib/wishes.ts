@@ -2,7 +2,7 @@
 // to test: reading a price, a currency and a link out of what someone typed,
 // sorting a shelf by priority and drag order, the Ours total in kroner, the
 // steps of a surprise, when the next birthday is, and the Home card's words.
-import type { ClaimState, Occasion, OccasionKind, Profile, Rates, WishClaim } from './api'
+import type { ClaimState, LinkInfo, Occasion, OccasionKind, Profile, Rates, WishClaim } from './api'
 import type { Currency, ListItem, WishFields } from './live-list'
 
 export const CURRENCIES: Currency[] = ['NOK', 'EUR', 'USD']
@@ -163,6 +163,19 @@ export function readWish(text: string, ignore: Found[] = []): ReadWish | null {
   const first = rest.split(' ')[0]
   const name = /[A-Z]/.test(first.slice(1)) ? rest : rest.charAt(0).toUpperCase() + rest.slice(1)
   return { name: name.slice(0, 80), price, currency, link, words, guessed }
+}
+
+/** What the shop page adds to what was typed: never overriding it. */
+export function fromShopPage(read: ReadWish, info: LinkInfo | null) {
+  // A pasted link alone is named from its address until the page says better.
+  const placeholder = read.guessed
+  return {
+    name: placeholder && info?.name ? info.name : read.name,
+    price: read.price ?? info?.price ?? null,
+    currency: read.price !== null ? read.currency : (info?.currency ?? null),
+    image: info?.image ?? null,
+    placeholder,
+  }
 }
 
 /**
@@ -444,6 +457,36 @@ export function splitShelf<T extends Shown>(wishes: T[], claims: ReadonlyMap<str
   }
   const newest = (a: T, b: T) => ((a.done_at ?? '') < (b.done_at ?? '') ? 1 : -1)
   return { open, gotIt: gotIt.sort(newest), gifts: gifts.sort(newest) }
+}
+
+/** Temu and Gifts: bought items stay in the fold this long. */
+export const BOUGHT_DAYS = 30
+
+/**
+ * Temu and Gifts: what's still wanted (oldest first, in the order it was
+ * added), and what was bought lately (newest first).
+ */
+export function splitBought<T extends Pick<ListItem, 'done_at' | 'created_at'>>(items: T[], now: Date): { open: T[]; bought: T[] } {
+  const since = new Date(now.getTime() - BOUGHT_DAYS * DAY_MS).toISOString()
+  const open = items.filter((i) => i.done_at === null).sort((a, b) => (a.created_at < b.created_at ? -1 : 1))
+  const bought = items
+    .filter((i): i is T & { done_at: string } => i.done_at !== null && i.done_at >= since)
+    .sort((a, b) => (a.done_at < b.done_at ? 1 : -1))
+  return { open, bought }
+}
+
+/** "Bought by Didem · 2 Dec". */
+export function boughtText(item: ListItem, byId: Map<string, Profile>, me: string): string {
+  const who = item.done_by === me ? 'you' : (byId.get(item.done_by ?? '')?.display_name ?? 'someone')
+  const when = item.done_at ? new Date(item.done_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : null
+  return `Bought by ${who}${when ? ` · ${when}` : ''}`
+}
+
+/** "2 × 49 kr" or "49 kr". */
+export function priceText(item: Pick<ListItem, 'price' | 'currency' | 'quantity'>): string | null {
+  if (item.price === null) return item.quantity > 1 ? `${item.quantity} of these` : null
+  const each = formatPrice(item.price, item.currency)
+  return item.quantity > 1 ? `${item.quantity} × ${each}` : each
 }
 
 /** Surprises you're working on for the other person (not shared wishes). */

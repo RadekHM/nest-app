@@ -120,23 +120,6 @@ export function wantedAlready<T extends Pick<ListItem, 'id' | 'done_at' | 'temu_
 // What's shown
 // ---------------------------------------------------------------------------
 
-const DAY_MS = 86_400_000
-
-/** Bought items stay in the fold this long. */
-export const BOUGHT_DAYS = 30
-
-type Shown = Pick<ListItem, 'done_at' | 'created_at'>
-
-/** Still wanted (oldest first, like a basket), and bought lately (newest first). */
-export function splitBasket<T extends Shown>(items: T[], now: Date): { open: T[]; bought: T[] } {
-  const since = new Date(now.getTime() - BOUGHT_DAYS * DAY_MS).toISOString()
-  const open = items.filter((i) => i.done_at === null).sort((a, b) => (a.created_at < b.created_at ? -1 : 1))
-  const bought = items
-    .filter((i): i is T & { done_at: string } => i.done_at !== null && i.done_at >= since)
-    .sort((a, b) => (a.done_at < b.done_at ? 1 : -1))
-  return { open, bought }
-}
-
 /** What the next order comes to, counting how many of each: "About 640 kr". */
 export function basketTotal(items: Pick<ListItem, 'price' | 'currency' | 'quantity'>[], rates: Rates): string | null {
   return totalText(totalOf(items.map((i) => ({ price: i.price === null ? null : i.price * i.quantity, currency: i.currency })), rates))
@@ -148,7 +131,7 @@ export function basketLead(count: number, total: string | null): string {
   return `${count} for the next order${total ? ` · ${total}` : ''}`
 }
 
-/** The Home card: "Temu: 12 for the next order". */
+/** The Home card's word on Temu: "4 for Temu". */
 export function temuBlurb(count: number): string | null {
-  return count ? `Temu: ${count} for the next order` : null
+  return count ? `${count} for Temu` : null
 }

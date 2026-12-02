@@ -7,13 +7,12 @@ import {
   isTemuLink,
   readTemu,
   shortTitle,
-  splitBasket,
   temuBlurb,
   temuIdOf,
   temuLink,
   wantedAlready,
 } from './temu'
-import { nameFromLink } from './wishes'
+import { nameFromLink, splitBought } from './wishes'
 
 const ID = '601099512345678'
 const PAGE = `https://www.temu.com/no-en/adjustable-phone-stand-aluminum-alloy-desktop-holder-g-${ID}.html?_oak_mp_inf=abc&top_gallery_url=x`
@@ -133,7 +132,7 @@ describe('the basket', () => {
       item('earlier', { done_at: '2026-11-10T00:00:00Z' }),
       item('long ago', { done_at: '2026-10-01T00:00:00Z' }),
     ]
-    const { open, bought } = splitBasket(items, now)
+    const { open, bought } = splitBought(items, now)
     expect(open.map((i) => i.id)).toEqual(['old', 'new'])
     expect(bought.map((i) => i.id)).toEqual(['bought', 'earlier'])
   })
@@ -148,7 +147,7 @@ describe('the basket', () => {
     expect(basketLead(0, null)).toBe('What we want in the next Temu order')
     expect(basketLead(12, 'About 640 kr')).toBe('12 for the next order · About 640 kr')
     expect(basketLead(1, null)).toBe('1 for the next order')
-    expect(temuBlurb(3)).toBe('Temu: 3 for the next order')
+    expect(temuBlurb(3)).toBe('3 for Temu')
     expect(temuBlurb(0)).toBeNull()
   })
 })
