@@ -121,12 +121,13 @@ describe('the Wishes list', () => {
     expect(rows.map((r) => r.name)).toEqual(['Elsewhere', 'Nest'])
   })
 
-  test('a new household gets all three lists', async () => {
+  test('a new household gets the Wishes list too', async () => {
     const { rows } = await db.query<{ id: string }>(`insert into public.households (name) values ('Brand new') returning id`)
     const kinds = await db.query<{ kind: string }>(`select kind from public.lists where household_id = $1 order by kind`, [
       rows[0].id,
     ])
-    expect(kinds.rows.map((r) => r.kind)).toEqual(['groceries', 'todos', 'wishes'])
+    // Later lists (Temu, Gifts) come along as well; see temu-gifts.test.ts.
+    expect(kinds.rows.map((r) => r.kind)).toEqual(expect.arrayContaining(['groceries', 'todos', 'wishes']))
   })
 
   test('a stranger can’t see our wishes', async () => {
