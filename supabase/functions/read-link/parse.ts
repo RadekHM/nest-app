@@ -136,7 +136,12 @@ function absolute(url: string | null, base: string): string | null {
  * What a shop page says about its product: the standard tags most shops
  * publish for sharing (Open Graph) and for search engines (schema.org).
  */
-export function readPage(html: string, pageUrl: string): LinkInfo {
+export function readPage(
+  html: string,
+  pageUrl: string,
+  /** Hears why a price on the page was left out, for the log. */
+  report: (why: string) => void = () => {},
+): LinkInfo {
   const head = html.slice(0, 1_500_000)
   const metas = metaTags(head)
   const product = jsonLd(head).find((n) => isType(n, 'Product'))
@@ -149,6 +154,11 @@ export function readPage(html: string, pageUrl: string): LinkInfo {
     currency = currencyOf(metas.get('product:price:currency') ?? metas.get('og:price:currency') ?? metas.get('pricecurrency'))
   }
   // A price we can't put a known currency on is left out rather than guessed.
+  if (price !== null && currency === null) {
+    const said = (product?.offers ? JSON.stringify(product.offers).match(/"priceCurrency"\s*:\s*"([^"]{1,8})"/)?.[1] : null) ??
+      metas.get('product:price:currency') ?? metas.get('og:price:currency') ?? 'none'
+    report(`price left out: currency ${said.slice(0, 8)}`)
+  }
   if (price === null || currency === null) {
     price = null
     currency = null

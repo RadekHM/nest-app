@@ -226,7 +226,8 @@ function AddTemu({
   const [ignore, setIgnore] = useState<Found[]>([])
   const input = useRef<HTMLInputElement>(null)
   const read = text.trim() ? readTemu(text, ignore) : null
-  const link = read?.link ?? null
+  // Temu's page is read from the link as pasted; the shorter one is kept.
+  const link = read?.readFrom ?? null
   const { info, looking, known, lookUp } = useLinkLookUp(link)
   const shown = read ? fromTemuPage(read, info) : null
   const twin = shown ? wantedAlready(items, shown.temuId) : null

@@ -59,7 +59,7 @@ async function readLink(link: string): Promise<ReadLink> {
       return { ...NOTHING, url: moved }
     }
     const html = await readSome(res, MAX_BYTES)
-    const info = readPage(html, url.href)
+    const info = readPage(html, url.href, (why) => note(first, why))
     note(first, `${html.length} chars: name ${!!info.name}, image ${!!info.image}, price ${info.price !== null}`)
     return { ...info, url: moved }
   } catch (e) {

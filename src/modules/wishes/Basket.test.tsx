@@ -74,6 +74,15 @@ describe('the Temu tab', () => {
     expect(screen.getByText('2 for the next order · 99 kr')).toBeInTheDocument()
   })
 
+  test('a link with Temu’s extras is read as pasted and kept short', async () => {
+    const { list, api } = open()
+    await screen.findByText(/for the next order/)
+    type(`${PAGE}?share_token=abc&amp;refer_page_sn=1`)
+    await waitFor(() => expect(api.readLink).toHaveBeenCalledWith(`${PAGE}?share_token=abc&refer_page_sn=1`))
+    submit()
+    await waitFor(() => expect(list.items.find((i) => i.temu_id === ID)?.link).toBe(PAGE))
+  })
+
   test('a copied item number works on its own', async () => {
     const { list } = open()
     await screen.findByText(/for the next order/)

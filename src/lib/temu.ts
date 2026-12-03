@@ -67,6 +67,18 @@ const BARE_CODE = /(?:^|\s)(?:(?:goods\s*|item\s*)?id\s*[:#]?\s*)?([a-z]{2}\d{5,
 export interface ReadTemu extends ReadWish {
   /** Temu's number for the item, when the text or link says it. */
   temuId: string | null
+  /**
+   * The link as pasted, everything after the "?" included, to read Temu's
+   * page with: Temu only shows the price on some addresses (a share link's
+   * own page does). The cleaned `link` is what's kept.
+   */
+  readFrom: string | null
+}
+
+/** The first link in the text as it was pasted, at most 2000 letters, with "&amp;" put back to "&". */
+function pastedLink(text: string): string | null {
+  const m = text.match(/(?:^|\s)(https?:\/\/\S+)/i)
+  return m ? m[1].replace(/&amp;/g, '&').replace(/[),.!]+$/, '').slice(0, 2000) : null
 }
 
 /**
@@ -85,7 +97,10 @@ export function readTemu(text: string, ignore: Found[] = []): ReadTemu | null {
   if (!rest) {
     if (!temuId) return null
     // Only a number: name it for now; Temu's page can say better.
-    return { name: 'Temu item', price: null, currency: null, link: temuLink(temuId), words: {}, guessed: true, temuId }
+    const link = temuLink(temuId)
+    // A code only opens Temu's search, which has nothing to read.
+    const readFrom = CODE.test(temuId) ? null : link
+    return { name: 'Temu item', price: null, currency: null, link, words: {}, guessed: true, temuId, readFrom }
   }
   const read = readWish(rest, ignore)
   if (!read) return null
@@ -98,7 +113,9 @@ export function readTemu(text: string, ignore: Found[] = []): ReadTemu | null {
   const sharedWords = !read.guessed && read.link !== null && /\btemu\b/i.test(read.name)
   const guessed = read.guessed || sharedWords
   const name = guessed ? (read.link ? nameFromLink(read.link) : null) : read.name
-  return { ...read, name: shortTitle(name ?? 'Temu item'), guessed, temuId }
+  const pasted = pastedLink(rest)
+  const readFrom = read.link ? (pasted ?? (temuId && CODE.test(temuId) ? null : read.link)) : null
+  return { ...read, name: shortTitle(name ?? 'Temu item'), guessed, temuId, readFrom }
 }
 
 const SHORT = 40
