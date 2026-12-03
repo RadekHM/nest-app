@@ -62,6 +62,15 @@ describe('the grocery list', () => {
     expect(screen.getByText('1 thing to get')).toBeInTheDocument()
   })
 
+  test('a part-found item can be taken back to none found', async () => {
+    const { list } = open([itemRow('Milk', { quantity: 2, got: 1, section: 'dairy' })])
+    expect(await screen.findByText('1 of 2 found')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Take one Milk back' }))
+    await waitFor(() => expect(list.items.find((i) => i.name === 'Milk')?.got).toBe(0))
+    expect(screen.queryByText('1 of 2 found')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Take one Milk back' })).not.toBeInTheDocument()
+  })
+
   test('a mis-tap in the basket puts one back', async () => {
     open([itemRow('Bread', { got: 1, section: 'bread' }), itemRow('Salt')])
     const basket = await screen.findByRole('region', { name: 'In the basket' })

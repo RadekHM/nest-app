@@ -184,7 +184,7 @@ function GroceryList({
                 <section className="groceries__section" aria-label="To get">
                   <ul className="groceries__rows">
                     {toGet.map((item) => (
-                      <Row key={item.id} item={item} people={people} onTick={() => tick(item)} onEdit={() => setEditing(item.id)} />
+                      <Row key={item.id} item={item} people={people} onTick={() => tick(item)} onTakeBack={() => untick(item)} onEdit={() => setEditing(item.id)} />
                     ))}
                   </ul>
                 </section>
@@ -197,7 +197,7 @@ function GroceryList({
                     <h2 className="panel__label">{sectionName}</h2>
                     <ul className="groceries__rows">
                       {rows.map((item) => (
-                        <Row key={item.id} item={item} people={people} onTick={() => tick(item)} onEdit={() => setEditing(item.id)} />
+                        <Row key={item.id} item={item} people={people} onTick={() => tick(item)} onTakeBack={() => untick(item)} onEdit={() => setEditing(item.id)} />
                       ))}
                     </ul>
                   </section>
@@ -275,12 +275,15 @@ function Row({
   people,
   inBasket = false,
   onTick,
+  onTakeBack,
   onEdit,
 }: {
   item: ListItem
   people: Map<string, Profile>
   inBasket?: boolean
   onTick: () => void
+  /** Un-ticks one of a part-found item, for a mis-tap. */
+  onTakeBack?: () => void
   onEdit: () => void
 }) {
   const [bursts, setBursts] = useState(0)
@@ -324,6 +327,11 @@ function Row({
         )}
         {item.note && <span className="grocery-row__note">{item.note}</span>}
       </button>
+      {!inBasket && item.got > 0 && onTakeBack && !closing && (
+        <button type="button" className="grocery-row__back squish" aria-label={`Take one ${item.name} back`} onClick={onTakeBack}>
+          <MinusIcon />
+        </button>
+      )}
       {adder && <BirdAvatar bird={adder.avatar} size={26} className="grocery-row__who" decorative />}
     </li>
   )
@@ -418,6 +426,14 @@ function PlusIcon({ size = 22 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
       <path d="M12 5v14M5 12h14" />
+    </svg>
+  )
+}
+
+function MinusIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
+      <path d="M6 12h12" />
     </svg>
   )
 }

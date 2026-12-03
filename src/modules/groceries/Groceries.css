@@ -263,6 +263,19 @@
   font-weight: 600;
 }
 
+/* Shows once something is part-found, so a mis-tap can be taken back. */
+.grocery-row__back {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  background: var(--surface-soft);
+  color: var(--ink-soft);
+}
+
 .grocery-row__who {
   flex-shrink: 0;
 }
