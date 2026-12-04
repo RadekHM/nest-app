@@ -64,6 +64,21 @@ describe('reading the Temu box', () => {
     })
   })
 
+  test('Temu’s page is read from the link as pasted, the short one is kept', () => {
+    const pasted = `https://www.temu.com/no-en/shoe-bag-g-601100218100590.html?_oak_mp_inf=EO7W5&amp;share_token=abc&amp;refer_page_sn=15498`
+    expect(readTemu(`Look ${pasted}`)).toMatchObject({
+      link: 'https://www.temu.com/no-en/shoe-bag-g-601100218100590.html',
+      readFrom: 'https://www.temu.com/no-en/shoe-bag-g-601100218100590.html?_oak_mp_inf=EO7W5&share_token=abc&refer_page_sn=15498',
+    })
+    expect(readTemu('https://share.temu.com/ZaapaKAo38B')?.readFrom).toBe('https://share.temu.com/ZaapaKAo38B')
+  })
+
+  test('a code alone isn’t looked up: Temu’s search has nothing to read', () => {
+    expect(readTemu('PG1401549')?.readFrom).toBeNull()
+    expect(readTemu('Shoe bag PG1401549')?.readFrom).toBeNull()
+    expect(readTemu(ID)?.readFrom).toBe(temuLink(ID))
+  })
+
   test('Temu’s share link', () => {
     expect(readTemu('https://share.temu.com/ZaapaKAo38B')).toMatchObject({ name: 'Temu item', temuId: null, link: 'https://share.temu.com/ZaapaKAo38B' })
   })

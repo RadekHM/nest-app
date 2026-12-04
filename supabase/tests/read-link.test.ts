@@ -43,6 +43,13 @@ describe('reading a shop page', () => {
     expect(readPage('<title>  Nice   thing | Shop </title>', PAGE)).toEqual({ name: 'Nice thing', image: null, price: null, currency: null })
   })
 
+  test('a price in a currency we don’t keep says why it was left out', () => {
+    const why: string[] = []
+    const html = `<meta property="og:title" content="Shoe bag"><meta property="product:price:amount" content="4.99"><meta property="product:price:currency" content="GBP">`
+    expect(readPage(html, PAGE, (w) => why.push(w))).toMatchObject({ price: null, currency: null })
+    expect(why).toEqual(['price left out: currency GBP'])
+  })
+
   test('broken JSON-LD is skipped', () => {
     const html = `<script type="application/ld+json">{oops</script><meta property="og:title" content="Kettle">`
     expect(readPage(html, PAGE).name).toBe('Kettle')
