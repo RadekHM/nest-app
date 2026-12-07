@@ -9,6 +9,7 @@ import {
   guessesLeft,
   nextHintIn,
   nextPillowIn,
+  streakStage,
   points,
   type DoodleChoice,
   type DoodleGuess,
@@ -25,6 +26,8 @@ import { DrawPad } from './DrawPad'
 import { GamePage } from './GamePage'
 import { gamesRoute, partnerName } from './nav'
 import { Replay } from './Replay'
+import { Pillow, StreakArt } from './StreakArt'
+import './Streak.css'
 
 /** Today's Doodle: pick a word and draw it, or watch and guess. */
 export function Doodle({ go }: { go: (to: Route) => void }) {
@@ -151,29 +154,35 @@ export function Doodle({ go }: { go: (to: Route) => void }) {
   )
 }
 
-/** The shared streak, the pillows saved up and how far to the next one. */
+/**
+ * The shared streak as a bird growing up in a nest, the pillows saved up,
+ * and how far it is to the next stage and the next pillow.
+ */
 function StreakBar({ streak }: { streak: DoodleStreak }) {
   const next = nextPillowIn(streak)
+  const stage = streakStage(streak.current)
   return (
-    <div className="streak" aria-label={`Streak ${streak.current}, best ${streak.best}, ${streak.pillows} of 3 pillows`}>
-      <span className="streak__count">
-        <strong>{streak.current}</strong> day streak
-      </span>
-      <span className="streak__pillows" aria-hidden="true">
-        {[0, 1, 2].map((i) => (
-          <PillowIcon key={i} full={i < streak.pillows} />
-        ))}
-      </span>
-      <small>{next === null ? 'All 3 pillows saved' : `Next pillow in ${next} won ${next === 1 ? 'day' : 'days'}`}</small>
-    </div>
-  )
-}
-
-function PillowIcon({ full }: { full: boolean }) {
-  return (
-    <svg width="26" height="20" viewBox="0 0 26 20" className={full ? 'pillow pillow--full' : 'pillow'}>
-      <path d="M3 5c4-2 16-2 20 0 2 5 2 5 0 10-4 2-16 2-20 0-2-5-2-5 0-10Z" />
-    </svg>
+    <section
+      className={`streak streak--${stage.stage} ${stage.fresh ? 'streak--fresh' : ''}`}
+      aria-label={`Streak ${streak.current}, best ${streak.best}, ${streak.pillows} of 3 pillows`}
+    >
+      <StreakArt stage={stage.stage} />
+      <div className="streak__words">
+        <span className="streak__stage">{stage.name}</span>
+        <span className="streak__count">
+          <strong>{streak.current}</strong> day streak
+        </span>
+        {stage.nextLine && <small>{stage.nextLine}</small>}
+      </div>
+      <div className="streak__pillows">
+        <span aria-hidden="true">
+          {[0, 1, 2].map((i) => (
+            <Pillow key={i} full={i < streak.pillows} />
+          ))}
+        </span>
+        <small>{next === null ? 'All 3 pillows saved' : `Next pillow in ${next} won ${next === 1 ? 'day' : 'days'}`}</small>
+      </div>
+    </section>
   )
 }
 

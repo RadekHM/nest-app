@@ -98,6 +98,19 @@ describe('drawing', () => {
   })
 })
 
+describe('the streak', () => {
+  test('grows as a bird in a nest, with pillows saved', async () => {
+    open('#/m/games/doodle', {
+      doodle: { state: 'drawing', drawer: RADEK.id, choices: CHOICES, streak: { current: 7, best: 9, pillows: 2, won_toward_pillow: 0 } },
+    })
+    const streak = await screen.findByRole('region', { name: 'Streak 7, best 9, 2 of 3 pillows' })
+    expect(streak).toHaveClass('streak--chick', 'streak--fresh')
+    expect(streak).toHaveTextContent('Hatched!')
+    expect(streak).toHaveTextContent('7 more wins until it grows feathers')
+    expect(streak.querySelectorAll('.pillow--full')).toHaveLength(2)
+  })
+})
+
 describe('guessing', () => {
   const asGuesser = (extra: Parameters<typeof fakeApi>[0] = {}) =>
     open('#/m/games/doodle', {

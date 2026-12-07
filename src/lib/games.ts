@@ -169,6 +169,39 @@ export function nextPillowIn(streak: DoodleStreak): number | null {
 
 export const guessesLeft = (wrong: number) => Math.max(0, MAX_WRONG - wrong)
 
+/**
+ * The streak grows as a little bird in a nest: an egg, then cracks, then a
+ * chick, and on to a legendary bird. Each stage starts at `from` won days.
+ */
+export type StreakStage = 'nest' | 'egg' | 'crack' | 'chick' | 'fledgling' | 'flying' | 'legend'
+
+export const STREAK_STAGES: { stage: StreakStage; from: number; name: string; next: string }[] = [
+  { stage: 'nest', from: 0, name: 'An empty nest', next: 'an egg' },
+  { stage: 'egg', from: 1, name: 'A warm egg', next: 'the first crack' },
+  { stage: 'crack', from: 3, name: 'Something stirs', next: 'it hatches' },
+  { stage: 'chick', from: 7, name: 'Hatched!', next: 'it grows feathers' },
+  { stage: 'fledgling', from: 14, name: 'A fledgling', next: 'it learns to fly' },
+  { stage: 'flying', from: 30, name: 'Taking flight', next: 'it becomes legendary' },
+  { stage: 'legend', from: 60, name: 'A legendary bird', next: '' },
+]
+
+/** Where a streak of `days` is, and what comes next. */
+export function streakStage(days: number) {
+  const n = Math.max(0, Math.floor(days))
+  let i = 0
+  while (i + 1 < STREAK_STAGES.length && STREAK_STAGES[i + 1].from <= n) i++
+  const here = STREAK_STAGES[i]
+  const after = STREAK_STAGES[i + 1]
+  return {
+    ...here,
+    level: i,
+    /** The first day of this stage: worth a little extra fuss. */
+    fresh: n > 0 && n === here.from,
+    /** "2 more wins until it hatches", or null at the top. */
+    nextLine: after ? `${count(after.from - n, 'more win')} until ${here.next}` : null,
+  }
+}
+
 /** When the next hint comes, as a line under the guess box. */
 export function nextHintIn(wrong: number): string | null {
   const next = [3, 5, 7].find((n) => n > wrong)

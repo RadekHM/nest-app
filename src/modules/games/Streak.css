@@ -1,0 +1,308 @@
+/* The Doodle streak: a bird growing up in a nest. Each stage gets a warmer,
+   livelier card, and the art moves more the longer the streak. */
+.streak {
+  --streak-tint: var(--surface);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 12px 16px 14px;
+  border-radius: 22px;
+  background: var(--streak-tint);
+  overflow: hidden;
+  position: relative;
+}
+
+.streak--egg,
+.streak--crack {
+  --streak-tint: color-mix(in srgb, var(--butter) 55%, var(--surface));
+}
+.streak--chick {
+  --streak-tint: var(--butter);
+}
+.streak--fledgling {
+  --streak-tint: linear-gradient(135deg, var(--butter), var(--peach));
+}
+.streak--flying {
+  --streak-tint: linear-gradient(135deg, var(--sky), var(--lilac));
+}
+.streak--legend {
+  --streak-tint: linear-gradient(120deg, #f9e39a, #f6c1a8, #d9c8f2, #f9e39a);
+  background-size: 300% 300%;
+  animation: streak-shimmer 6s ease-in-out infinite;
+  box-shadow: 0 0 0 2px #f4c430, var(--shadow);
+}
+.streak--legend .streak__words,
+.streak--legend .streak__pillows small {
+  color: #4a3510;
+}
+
+.streak__words {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.streak__stage {
+  font-size: 0.75rem;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.streak__count {
+  font-weight: 800;
+}
+
+.streak__count strong {
+  display: inline-block;
+  font-size: 1.9rem;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--accent);
+}
+.streak--chick .streak__count strong,
+.streak--fledgling .streak__count strong {
+  color: #c2711b;
+}
+.streak--flying .streak__count strong {
+  color: #3a6fa5;
+}
+.streak--legend .streak__count strong {
+  color: #9a6a00;
+  text-shadow: 0 1px 0 #fff6cf;
+}
+
+/* The first day of a stage: the number pops in. */
+.streak--fresh .streak__count strong {
+  animation: streak-pop 0.8s var(--spring) 0.2s both;
+}
+
+.streak__words small,
+.streak__pillows small {
+  color: var(--ink-soft);
+  font-weight: 700;
+  font-size: 0.82rem;
+}
+
+.streak__pillows {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed color-mix(in srgb, var(--ink) 15%, transparent);
+}
+.streak__pillows > span {
+  display: flex;
+  gap: 6px;
+}
+
+/* ---- The art ------------------------------------------------------------ */
+
+.streak-art {
+  display: block;
+  overflow: visible;
+}
+
+.streak-art * {
+  transform-box: fill-box;
+}
+
+.streak-art--egg .streak-art__egg {
+  transform-origin: 50% 100%;
+  animation: egg-rock 3.2s ease-in-out infinite;
+}
+
+.streak-art--crack .streak-art__egg {
+  transform-origin: 50% 100%;
+  animation: egg-jitter 1.6s ease-in-out infinite;
+}
+
+.streak-art__hop {
+  transform-origin: 50% 100%;
+  animation: bird-bounce 1.4s ease-in-out infinite;
+}
+
+.streak-art__fly {
+  animation: bird-glide 2.6s ease-in-out infinite;
+}
+
+.streak-art__eyes {
+  transform-origin: 50% 50%;
+  animation: blink 4s infinite;
+}
+
+.streak-art__wing--l {
+  transform-origin: 100% 50%;
+  animation: flap-l 0.5s ease-in-out infinite alternate;
+}
+.streak-art__wing--r {
+  transform-origin: 0% 50%;
+  animation: flap-r 0.5s ease-in-out infinite alternate;
+}
+.streak-art--flying .streak-art__wing,
+.streak-art--legend .streak-art__wing {
+  animation-duration: 0.32s;
+}
+
+.streak-art__feather {
+  animation: feather-fall 3s ease-in-out infinite;
+}
+.streak-art__feather--late {
+  animation-delay: 1.5s;
+}
+
+.streak-art__spark {
+  animation: twinkle 1.8s ease-in-out infinite;
+}
+
+.streak-art__halo {
+  stroke: #f4c430;
+  transform-origin: 50% 50%;
+  animation: halo-spin 9s linear infinite;
+  opacity: 0.8;
+}
+
+/* ---- Pillows ------------------------------------------------------------ */
+
+.pillow {
+  display: block;
+  overflow: visible;
+}
+
+.pillow__cushion {
+  fill: none;
+  stroke: var(--ink-soft);
+  stroke-width: 1.6;
+  stroke-dasharray: 3 2.5;
+  opacity: 0.6;
+}
+
+.pillow--full .pillow__cushion {
+  fill: #c9b8f0;
+  stroke: #6a52a8;
+  stroke-dasharray: none;
+  opacity: 1;
+}
+
+.pillow__tassel,
+.pillow__seam,
+.pillow__eyes {
+  fill: none;
+  stroke: #6a52a8;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.pillow__seam {
+  stroke: #ffffff;
+  opacity: 0.6;
+}
+.pillow__eyes {
+  stroke: #3a2c63;
+}
+.pillow__blush {
+  fill: #f3a3a0;
+  opacity: 0.8;
+}
+
+.pillow--full {
+  transform-origin: 50% 100%;
+  animation: pillow-breathe 3.4s ease-in-out infinite;
+}
+.streak__pillows .pillow--full:nth-child(2) {
+  animation-delay: 0.6s;
+}
+.streak__pillows .pillow--full:nth-child(3) {
+  animation-delay: 1.2s;
+}
+
+/* ---- Motion -------------------------------------------------------------- */
+
+@keyframes egg-rock {
+  0%, 70%, 100% { transform: rotate(0); }
+  78% { transform: rotate(-6deg); }
+  86% { transform: rotate(5deg); }
+  93% { transform: rotate(-2deg); }
+}
+
+@keyframes egg-jitter {
+  0%, 50%, 100% { transform: rotate(0); }
+  56% { transform: rotate(-9deg); }
+  62% { transform: rotate(8deg); }
+  68% { transform: rotate(-6deg); }
+  74% { transform: rotate(4deg); }
+  80% { transform: rotate(0) translateY(-2px); }
+}
+
+@keyframes bird-bounce {
+  0%, 60%, 100% { transform: translateY(0) scaleY(1); }
+  70% { transform: translateY(0) scaleY(0.92); }
+  80% { transform: translateY(-7px) scaleY(1.04); }
+  90% { transform: translateY(0) scaleY(0.96); }
+}
+
+@keyframes bird-glide {
+  0%, 100% { transform: translateY(-16px) rotate(-3deg); }
+  50% { transform: translateY(-24px) rotate(3deg); }
+}
+
+@keyframes blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}
+
+@keyframes flap-l {
+  from { transform: rotate(10deg); }
+  to { transform: rotate(-35deg); }
+}
+
+@keyframes flap-r {
+  from { transform: rotate(-10deg); }
+  to { transform: rotate(35deg); }
+}
+
+@keyframes feather-fall {
+  0% { transform: translate(0, -10px) rotate(-20deg); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translate(6px, 40px) rotate(30deg); opacity: 0; }
+}
+
+@keyframes twinkle {
+  0%, 100% { transform: scale(0.3); opacity: 0.2; }
+  50% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes halo-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes pillow-breathe {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(1.05, 0.93); }
+}
+
+@keyframes streak-pop {
+  0% { transform: scale(0.3); }
+  100% { transform: none; }
+}
+
+@keyframes streak-shimmer {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .streak,
+  .streak *,
+  .streak-art * {
+    animation: none !important;
+  }
+}
+
+/* On the dashboard the little nest sits above the streak number. */
+.dashboard__streak .streak-art {
+  margin: -4px 0 2px;
+}
