@@ -3,8 +3,10 @@ import { BirdAvatar } from '../../components/birds'
 import type { Profile } from '../../lib/api'
 import { BIRD_COLOURS, BIRDS } from '../../lib/birds'
 import { PERIOD_NAMES, duration, type ChampPeriod, type ChampPlayerStats, type ChampStats } from '../../lib/champ'
-import { LEVEL_NAMES, NO_STATS, type DoodleStats, type DoodleStreak, type GameKey } from '../../lib/games'
+import { LEVEL_NAMES, NO_STATS, streakStage, type DoodleStats, type DoodleStreak, type GameKey } from '../../lib/games'
 import { useReady } from '../../lib/nest-context'
+import { StreakArt } from './StreakArt'
+import './Streak.css'
 
 /** One dashboard per game that's switched on. */
 export function Dashboards({ on }: { on: Record<GameKey, boolean> }) {
@@ -166,7 +168,8 @@ function DoodleDashboard() {
         Doodle · together
       </h2>
       <div className="dashboard__big">
-        <div>
+        <div className="dashboard__streak">
+          <StreakArt stage={streakStage(streak?.current ?? 0).stage} size={64} />
           <strong>{streak?.current ?? 0}</strong>
           <span>day streak</span>
         </div>

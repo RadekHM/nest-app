@@ -227,51 +227,6 @@
 
 /* ---- Doodle ---- */
 
-.streak {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-  padding: 12px 16px;
-  border-radius: 20px;
-  background: var(--surface);
-}
-
-.streak__count {
-  font-weight: 800;
-}
-
-.streak__count strong {
-  font-size: 1.4rem;
-  font-weight: 900;
-  color: var(--accent);
-}
-
-.streak__pillows {
-  display: flex;
-  gap: 4px;
-  margin-left: auto;
-}
-
-.streak small {
-  width: 100%;
-  color: var(--ink-soft);
-  font-weight: 700;
-}
-
-.pillow path {
-  fill: none;
-  stroke: var(--ink-soft);
-  stroke-width: 1.8;
-  stroke-dasharray: 3 2;
-}
-
-.pillow--full path {
-  fill: var(--lilac);
-  stroke: var(--lilac-ink);
-  stroke-dasharray: none;
-}
-
 .pick {
   display: flex;
   flex-direction: column;

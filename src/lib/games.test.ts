@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { cleanWord, dayName, doodleMoment, nextHintIn, nextPillowIn, resetSummary, streakLine, type DoodleToday } from './games'
+import { cleanWord, dayName, doodleMoment, nextHintIn, nextPillowIn, resetSummary, streakLine, streakStage, type DoodleToday } from './games'
 
 const day = (extra: Partial<DoodleToday>): DoodleToday => ({ state: 'drawing', day: '2026-12-01', round_id: 'r', drawer: 'me', ...extra })
 
@@ -37,6 +37,16 @@ describe('the streak', () => {
   test('says how far the next pillow is, until all three are saved', () => {
     expect(nextPillowIn({ current: 4, best: 4, pillows: 0, won_toward_pillow: 4 })).toBe(3)
     expect(nextPillowIn({ current: 30, best: 30, pillows: 3, won_toward_pillow: 2 })).toBeNull()
+  })
+
+  test('grows from an empty nest to a legendary bird', () => {
+    expect(streakStage(0)).toMatchObject({ stage: 'nest', fresh: false, nextLine: '1 more win until an egg' })
+    expect(streakStage(1)).toMatchObject({ stage: 'egg', fresh: true, nextLine: '2 more wins until the first crack' })
+    expect(streakStage(5)).toMatchObject({ stage: 'crack', fresh: false, nextLine: '2 more wins until it hatches' })
+    expect(streakStage(7)).toMatchObject({ stage: 'chick', fresh: true })
+    expect(streakStage(20).stage).toBe('fledgling')
+    expect(streakStage(45).stage).toBe('flying')
+    expect(streakStage(365)).toMatchObject({ stage: 'legend', level: 6, nextLine: null })
   })
 })
 
