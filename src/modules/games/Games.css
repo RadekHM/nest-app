@@ -62,17 +62,29 @@
 .drawpad__tools {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
 }
 
-.drawpad__brushes {
+.drawpad__group {
   display: flex;
   gap: 6px;
+  min-width: 0;
+}
+
+.drawpad__brushes {
   margin-right: auto;
+}
+
+/* White would vanish on the paper without a rim. */
+.drawpad__colour[aria-label='White']:not([aria-checked='true']) {
+  box-shadow: inset 0 0 0 2px var(--surface-soft), inset 0 0 0 3px rgba(35, 48, 42, 0.18);
 }
 
 .drawpad__tool {
   width: 48px;
+  min-width: 40px;
+  flex: 0 1 48px;
   height: 48px;
   display: flex;
   align-items: center;

@@ -63,6 +63,40 @@ describe('the drawing board', () => {
     expect(latest()[0]).toMatchObject({ c: ERASER, w: 28 })
   })
 
+  test('each brush is kept with its stroke; the pen is left out', () => {
+    const { latest } = setup()
+    for (const name of ['Marker', 'Crayon', 'Spray', 'Pen']) {
+      fireEvent.click(screen.getByRole('radio', { name }))
+      stroke(board(), [
+        [0, 0],
+        [100, 100],
+      ])
+    }
+    expect(latest().map((s) => s.b)).toEqual(['marker', 'crayon', 'spray', undefined])
+  })
+
+  test('the fill bucket pours where you tap, in the chosen colour', () => {
+    const { latest } = setup()
+    fireEvent.click(screen.getByRole('radio', { name: 'Blue' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Fill bucket' }))
+    expect(screen.getByRole('radio', { name: 'Thick' })).toBeDisabled()
+    fireEvent.pointerDown(board(), { pointerId: 1, clientX: 200, clientY: 100, button: 0, pointerType: 'touch' })
+    fireEvent.pointerUp(board(), { pointerId: 1, clientX: 200, clientY: 100, pointerType: 'touch' })
+    expect(latest()).toEqual([{ c: '#3d7cc9', w: 1, p: [500, 250], b: 'fill' }])
+    // The eraser still rubs out, whatever brush was picked.
+    fireEvent.click(screen.getByRole('button', { name: 'Eraser' }))
+    stroke(board(), [
+      [0, 0],
+      [100, 100],
+    ])
+    expect(latest()[1]).toEqual({ c: ERASER, w: 28, p: expect.any(Array) })
+  })
+
+  test('there are twenty colours', () => {
+    setup()
+    expect(screen.getAllByRole('radio', { name: /./ }).filter((r) => r.closest('[aria-label="Colour"]'))).toHaveLength(20)
+  })
+
   test('a second finger doesn’t draw while the first is down', () => {
     const { latest } = setup()
     const canvas = board()

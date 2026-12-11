@@ -6,17 +6,19 @@ import { paint, paintStroke, type Stroke } from '../../lib/doodle'
  * screens. `draw` paints strokes on it, and the last drawing is painted again
  * whenever the wrapper changes size (turning the phone, for example).
  *
- * `drawLive` is for the stroke under the finger. Painting every stroke again
- * on each finger move made a busy drawing lag behind the finger, so the
- * finished strokes are kept as a ready picture and only the live stroke is
- * painted on top of it.
+ * Painting every stroke again each time made a busy drawing lag behind the
+ * finger, and a bucket fill is slow to pour, so all strokes but the last are
+ * kept as a ready picture. When the next drawing only adds to it (a finished
+ * stroke, the replay moving on, the stroke under the finger growing), just
+ * the new strokes are painted onto that picture, and the last one on top.
  */
 export function usePaper() {
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const last = useRef<Stroke[]>([])
+  // The ready picture, and the strokes it shows.
   const kept = useRef<HTMLCanvasElement | null>(null)
-  const keptIsOld = useRef(true)
+  const keptStrokes = useRef<Stroke[] | null>(null)
 
   const draw = useCallback((strokes: Stroke[]) => {
     last.current = strokes
@@ -24,30 +26,42 @@ export function usePaper() {
     // No canvas support (the test browser): nothing to paint, the rest works.
     const ctx = canvas?.getContext?.('2d')
     if (!canvas || !ctx) return
-    paint(ctx, strokes, canvas.width)
-    keptIsOld.current = true
+    const size = canvas.width
+    const copy = (kept.current ??= document.createElement('canvas'))
+    const copyCtx = copy.getContext('2d')
+    if (!copyCtx) {
+      paint(ctx, strokes, size)
+      return
+    }
+    const base = strokes.slice(0, -1)
+    const had = keptStrokes.current
+    if (had && copy.width === size && had.length <= base.length && had.every((s, i) => s === base[i])) {
+      for (let i = had.length; i < base.length; i++) paintStroke(copyCtx, base[i], size)
+    } else {
+      copy.width = size
+      copy.height = size
+      paint(copyCtx, base, size)
+    }
+    copyCtx.globalCompositeOperation = 'source-over'
+    keptStrokes.current = base
+    ctx.globalCompositeOperation = 'source-over'
+    ctx.globalAlpha = 1
+    ctx.clearRect(0, 0, size, size)
+    ctx.drawImage(copy, 0, 0)
+    if (strokes.length) paintStroke(ctx, strokes[strokes.length - 1], size)
+    ctx.globalCompositeOperation = 'source-over'
+    ctx.globalAlpha = 1
   }, [])
 
-  const drawLive = useCallback((stroke: Stroke) => {
-    const canvas = canvasRef.current
-    const ctx = canvas?.getContext?.('2d')
-    if (!canvas || !ctx) return
-    const copy = (kept.current ??= document.createElement('canvas'))
-    if (keptIsOld.current || copy.width !== canvas.width) {
-      // The canvas shows just the finished strokes right now: keep a copy.
-      copy.width = canvas.width
-      copy.height = canvas.height
-      const copyCtx = copy.getContext('2d')
-      if (!copyCtx) return paint(ctx, [...last.current, stroke], canvas.width)
-      copyCtx.drawImage(canvas, 0, 0)
-      keptIsOld.current = false
-    }
-    ctx.globalCompositeOperation = 'source-over'
-    ctx.clearRect(0, 0, canvas.width, canvas.height)
-    ctx.drawImage(copy, 0, 0)
-    paintStroke(ctx, stroke, canvas.width)
-    ctx.globalCompositeOperation = 'source-over'
-  }, [])
+  /** The finished strokes with the stroke under the finger on top. */
+  const drawLive = useCallback(
+    (stroke: Stroke) => {
+      const done = last.current
+      draw([...done, stroke])
+      last.current = done
+    },
+    [draw],
+  )
 
   useEffect(() => {
     const wrap = wrapRef.current

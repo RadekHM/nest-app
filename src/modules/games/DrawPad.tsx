@@ -2,25 +2,29 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import {
   BRUSHES,
   ERASER,
+  KINDS,
   PALETTE,
   addPoint,
   addStroke,
   canUndo,
   clearBoard,
   loadDraft,
+  newStroke,
   saveDraft,
   steady,
   toBoard,
   undo,
   type Board,
+  type BrushKind,
   type Stroke,
 } from '../../lib/doodle'
 import { usePaper } from './usePaper'
 import './Games.css'
 
 /**
- * The drawing board: draw with a finger, pick a colour and a brush, rub out,
- * undo and clear. Only the first finger draws, so resting a palm or a second
+ * The drawing board: draw with a finger, pick a colour, a brush (pen, marker,
+ * crayon, spray) and a size, pour paint with the bucket, rub out, undo and
+ * clear. Only the first finger draws, so resting a palm or a second
  * finger doesn't scribble. The drawing is kept on the phone after every
  * stroke until it's sent, and comes back if the app is closed.
  */
@@ -28,7 +32,9 @@ export function DrawPad({ roundId, onChange }: { roundId: string; onChange: (str
   const [board, setBoard] = useState<Board>(() => ({ strokes: loadDraft(roundId), history: [] }))
   const [colour, setColour] = useState(PALETTE[0].hex)
   const [brush, setBrush] = useState(BRUSHES[1].width)
+  const [kind, setKind] = useState<BrushKind>('pen')
   const [erasing, setErasing] = useState(false)
+  const filling = kind === 'fill' && !erasing
   // The stroke under the finger, and where the finger really is (the stroke
   // trails it a little to keep the line steady).
   const live = useRef<{ pointer: number; stroke: Stroke; at: [number, number] } | null>(null)
@@ -63,9 +69,14 @@ export function DrawPad({ roundId, onChange }: { roundId: string; onChange: (str
 
   function down(e: ReactPointerEvent<HTMLCanvasElement>) {
     if (live.current || (e.pointerType === 'mouse' && e.button !== 0)) return
-    e.currentTarget.setPointerCapture?.(e.pointerId)
     const [x, y] = point(e)
-    const stroke = { c: erasing ? ERASER : colour, w: erasing ? brush * 2 : brush, p: [x, y] }
+    if (filling) {
+      // The bucket pours where you tap: no line to follow.
+      setBoard((b) => addStroke(b, newStroke(colour, 1, [x, y], 'fill')))
+      return
+    }
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+    const stroke = erasing ? newStroke(ERASER, brush * 2, [x, y]) : newStroke(colour, brush, [x, y], kind)
     live.current = { pointer: e.pointerId, stroke, at: [x, y] }
     showLive()
   }
@@ -134,18 +145,21 @@ export function DrawPad({ roundId, onChange }: { roundId: string; onChange: (str
       </div>
 
       <div className="drawpad__tools">
-        <div className="drawpad__brushes" role="radiogroup" aria-label="Brush">
-          {BRUSHES.map((b) => (
+        <div className="drawpad__group" role="radiogroup" aria-label="Brush">
+          {[...KINDS, { kind: 'fill' as const, name: 'Fill bucket' }].map((k) => (
             <button
-              key={b.width}
+              key={k.kind}
               type="button"
               role="radio"
-              aria-checked={brush === b.width}
-              aria-label={b.name}
+              aria-checked={!erasing && kind === k.kind}
+              aria-label={k.name}
               className="drawpad__tool squish"
-              onClick={() => setBrush(b.width)}
+              onClick={() => {
+                setKind(k.kind)
+                setErasing(false)
+              }}
             >
-              <span className="drawpad__dot" style={{ width: 4 + b.width / 2, height: 4 + b.width / 2 }} />
+              <BrushIcon kind={k.kind} colour={colour} />
             </button>
           ))}
         </div>
@@ -161,6 +175,25 @@ export function DrawPad({ roundId, onChange }: { roundId: string; onChange: (str
             <path d="M7 21h13M9 11l6 6" />
           </svg>
         </button>
+      </div>
+
+      <div className="drawpad__tools">
+        <div className="drawpad__group drawpad__brushes" role="radiogroup" aria-label="Size">
+          {BRUSHES.map((b) => (
+            <button
+              key={b.width}
+              type="button"
+              role="radio"
+              aria-checked={brush === b.width}
+              aria-label={b.name}
+              className="drawpad__tool squish"
+              disabled={filling}
+              onClick={() => setBrush(b.width)}
+            >
+              <span className="drawpad__dot" style={{ width: 4 + b.width / 2, height: 4 + b.width / 2 }} />
+            </button>
+          ))}
+        </div>
         <button
           type="button"
           className="drawpad__tool squish"
@@ -187,4 +220,66 @@ export function DrawPad({ roundId, onChange }: { roundId: string; onChange: (str
       </div>
     </div>
   )
+}
+
+/** A little picture of each brush, tipped with the colour in hand. */
+function BrushIcon({ kind, colour }: { kind: BrushKind; colour: string }) {
+  const common = {
+    width: 24,
+    height: 24,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 2,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    'aria-hidden': true,
+  }
+  const tip = { fill: colour, stroke: 'currentColor', strokeWidth: 1.5 }
+  switch (kind) {
+    case 'pen':
+      return (
+        <svg {...common}>
+          <path d="M16 3.5a2.1 2.1 0 0 1 3 3L8 17.5l-4 1 1-4Z" />
+          <path d="m5 14.5 3 3-4 1Z" {...tip} />
+        </svg>
+      )
+    case 'marker':
+      return (
+        <svg {...common}>
+          <path d="m13 3 5 5-7 7-5-5Z" />
+          <path d="m6 10 5 5-3 1-3-3Z" {...tip} />
+          <path d="M4 21h16" stroke={colour} strokeWidth="4" opacity="0.5" />
+        </svg>
+      )
+    case 'crayon':
+      return (
+        <svg {...common}>
+          <path d="m19 3 2 2-11 11-3-3Z" />
+          <path d="m7 13 3 3-6 3 1-2Z" {...tip} />
+          <path d="m15 6 3 3" />
+        </svg>
+      )
+    case 'spray':
+      return (
+        <svg {...common}>
+          <rect x="9" y="9" width="8" height="12" rx="2" />
+          <path d="M11 9V6h4v3" />
+          <g fill={colour} stroke="none">
+            <circle cx="5" cy="4" r="1.3" />
+            <circle cx="3" cy="7" r="1.3" />
+            <circle cx="6" cy="8" r="1.1" />
+            <circle cx="8" cy="3" r="1.1" />
+          </g>
+        </svg>
+      )
+    case 'fill':
+      return (
+        <svg {...common}>
+          <path d="m11 3 8 8-7 7a2 2 0 0 1-2.8 0L4 12.8a2 2 0 0 1 0-2.8Z" />
+          <path d="M4.5 11.5h13" />
+          <path d="M20 15s2 2.4 2 3.8a2 2 0 0 1-4 0c0-1.4 2-3.8 2-3.8Z" {...tip} />
+        </svg>
+      )
+  }
 }
