@@ -8,6 +8,7 @@ import {
   byteSize,
   canUndo,
   clearBoard,
+  floodFill,
   clearDraft,
   forSending,
   loadDraft,
@@ -183,6 +184,130 @@ describe('painting', () => {
     paint(ctx, [{ c: ERASER, w: 30, p: [0, 0, 100, 100] }], 1000)
     expect(calls).toContain('globalCompositeOperation=destination-out')
     expect(calls[calls.length - 1]).toBe('globalCompositeOperation=source-over')
+  })
+})
+
+describe('brushes', () => {
+  function fake() {
+    const calls: string[] = []
+    const ctx = new Proxy({} as Record<string, unknown>, {
+      get: (target, key: string) => (key in target ? target[key] : (...args: unknown[]) => calls.push(`${key}(${args.map(Number).join(',')})`)),
+      set: (target, key: string, value) => {
+        target[key] = value
+        calls.push(`${key}=${value}`)
+        return true
+      },
+    })
+    return { ctx: ctx as unknown as Painter, calls }
+  }
+
+  test('the marker is see-through', () => {
+    const { ctx, calls } = fake()
+    paint(ctx, [{ c: '#f4c542', w: 20, p: [0, 0, 100, 100], b: 'marker' }], 1000)
+    expect(calls).toContain('globalAlpha=0.45')
+    expect(calls).toContain('lineWidth=32')
+  })
+
+  test('crayon and spray look exactly the same every time, and growing a stroke keeps its start', () => {
+    for (const b of ['crayon', 'spray'] as const) {
+      const short = { c: '#d64545', w: 20, p: [0, 0, 100, 0], b }
+      const long = { ...short, p: [0, 0, 100, 0, 200, 50] }
+      const a = fake()
+      const again = fake()
+      const longer = fake()
+      paint(a.ctx, [short], 1000)
+      paint(again.ctx, [short], 1000)
+      paint(longer.ctx, [long], 1000)
+      expect(again.calls).toEqual(a.calls)
+      const dots = a.calls.filter((c) => c.startsWith('arc('))
+      expect(dots.length).toBeGreaterThan(20)
+      expect(longer.calls.filter((c) => c.startsWith('arc(')).slice(0, dots.length)).toEqual(dots)
+    }
+  })
+
+  test('a fill pours only when the canvas can be read', () => {
+    const { ctx, calls } = fake()
+    paint(ctx, [{ c: '#3d7cc9', w: 1, p: [500, 500], b: 'fill' }], 100)
+    // The fake canvas hands back nothing to fill: nothing is written back.
+    expect(calls.some((c) => c.startsWith('putImageData'))).toBe(false)
+  })
+
+  test('a damaged brush reads as a pen, and a fill needs exactly one point', () => {
+    expect(
+      readStrokes([
+        { c: '#d64545', w: 10, p: [0, 0, 1, 1], b: 'glitter' },
+        { c: '#d64545', w: 10, p: [0, 0, 1, 1], b: 'spray' },
+        { c: '#d64545', w: 1, p: [5, 5], b: 'fill' },
+        { c: '#d64545', w: 1, p: [5, 5, 6, 6], b: 'fill' },
+        { c: ERASER, w: 10, p: [0, 0, 1, 1], b: 'marker' },
+      ]),
+    ).toEqual([
+      { c: '#d64545', w: 10, p: [0, 0, 1, 1] },
+      { c: '#d64545', w: 10, p: [0, 0, 1, 1], b: 'spray' },
+      { c: '#d64545', w: 1, p: [5, 5], b: 'fill' },
+      { c: ERASER, w: 10, p: [0, 0, 1, 1] },
+    ])
+  })
+
+  test('a fill shows in the replay after a short pause', () => {
+    const fill: Stroke = { c: '#3d7cc9', w: 1, p: [5, 5], b: 'fill' }
+    const strokes = [line(15), fill]
+    expect(replayAt(strokes, 0.6)).toEqual([line(15)])
+    expect(replayAt(strokes, 0.99)).toEqual([line(15)])
+    expect(replayAt(strokes, 1)).toEqual(strokes)
+  })
+})
+
+describe('the fill bucket', () => {
+  /** A 10 x 10 see-through picture with a black square outline from 2 to 7. */
+  function boxed() {
+    const width = 10
+    const data = new Uint8ClampedArray(width * width * 4)
+    const set = (x: number, y: number, a = 255) => data.set([35, 48, 42, a], (y * width + x) * 4)
+    for (let i = 2; i <= 7; i++) {
+      set(i, 2)
+      set(i, 7)
+      set(2, i)
+      set(7, i)
+    }
+    return { data, width, height: width, px: (x: number, y: number) => Array.from(data.slice((y * width + x) * 4, (y * width + x) * 4 + 4)) }
+  }
+
+  test('fills inside the lines and nowhere else', () => {
+    const img = boxed()
+    expect(floodFill(img, 4, 4, [255, 0, 0], 0)).toBe(16)
+    expect(img.px(4, 4)).toEqual([255, 0, 0, 255])
+    expect(img.px(3, 6)).toEqual([255, 0, 0, 255])
+    expect(img.px(2, 4)).toEqual([35, 48, 42, 255])
+    expect(img.px(0, 0)).toEqual([0, 0, 0, 0])
+  })
+
+  test('outside the shape fills the rest of the paper', () => {
+    const img = boxed()
+    expect(floodFill(img, 0, 0, [0, 0, 255], 0)).toBe(100 - 36)
+    expect(img.px(4, 4)).toEqual([0, 0, 0, 0])
+  })
+
+  test('creeps under the lines, which stay on top', () => {
+    const img = boxed()
+    floodFill(img, 4, 4, [255, 0, 0], 1)
+    expect(img.px(2, 4)).toEqual([35, 48, 42, 255])
+    expect(img.px(1, 4)).toEqual([0, 0, 0, 0])
+  })
+
+  test('a soft line edge is coloured underneath', () => {
+    const img = boxed()
+    img.data.set([35, 48, 42, 64], (4 * 10 + 3) * 4) // a faint pixel just inside
+    floodFill(img, 5, 5, [255, 0, 0], 1)
+    const [r, , , a] = img.px(3, 4)
+    expect(a).toBe(255)
+    expect(r).toBeGreaterThan(150)
+  })
+
+  test('filling with the colour already there does nothing', () => {
+    const img = boxed()
+    floodFill(img, 4, 4, [255, 0, 0], 0)
+    expect(floodFill(img, 4, 4, [255, 0, 0], 0)).toBe(0)
   })
 })
 
