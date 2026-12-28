@@ -449,13 +449,13 @@ function spray(ctx: Painter, s: Stroke, k: number): void {
 /** Pours a fill at the stroke's point, if the canvas lets us read its pixels. */
 function pour(ctx: Painter, s: Stroke, size: number): void {
   if (typeof ctx.getImageData !== 'function' || typeof ctx.putImageData !== 'function') return
-  const px = Math.min(size - 1, Math.floor((s.p[0] / BOARD) * size))
-  const py = Math.min(size - 1, Math.floor((s.p[1] / BOARD) * size))
   const img = ctx.getImageData(0, 0, size, size)
   if (!img?.data) return
   const n = parseInt(s.c.slice(1), 16)
   // Lines are soft at the edges; fill a little under them so no pale rim is left.
-  floodFill(img, px, py, [(n >> 16) & 255, (n >> 8) & 255, n & 255], Math.max(1, Math.round((size / BOARD) * 2)))
+  floodFill(img, s.p[0], s.p[1], [(n >> 16) & 255, (n >> 8) & 255, n & 255], {
+    under: Math.max(1, Math.round((size / BOARD) * 2)),
+  })
   ctx.putImageData(img, 0, 0)
 }
 
@@ -463,72 +463,122 @@ function pour(ctx: Painter, s: Stroke, size: number): void {
 const FILL_TOLERANCE = 64
 
 /**
- * Bucket fill, on raw pixels: fills every pixel joined to (x, y) that looks
- * like the one at (x, y), stopping at lines. Then it creeps `under` pixels
- * further, painting beneath the soft edges of the lines around it, so the
- * fill meets the line without a pale gap. The canvas is see-through where
- * nothing is drawn, so those pixels count as "paper".
+ * Gaps in an outline up to twice this wide (in board units) don't let the
+ * fill out. Two lines that nearly touch look closed to the eye, but whether a
+ * 1-unit gap shows as a pixel or two of paper depends on the screen, so one
+ * phone's fill stayed in and the other's flooded the page. Treating small
+ * gaps as closed makes every phone agree.
+ */
+export const FILL_GAP = 5
+
+export interface FillOptions {
+  /** Screen pixels the fill creeps under the lines around it. */
+  under?: number
+  /** Gap closing, in board units (see FILL_GAP). */
+  gap?: number
+  /**
+   * The size of the grid the shape is worked out on. It's the board, not the
+   * screen, so the shape is the same on every phone.
+   */
+  grid?: number
+}
+
+/**
+ * Bucket fill on raw pixels, poured at board point (bx, by). Works out the
+ * shape on a fixed grid the size of the board: a cell is open if the pixel
+ * under it looks like the one tapped. Openings narrower than 2 x gap are
+ * treated as closed: the fill spreads only through cells at least `gap` away
+ * from any line, then grows back by `gap` to meet the lines. Then every
+ * screen pixel in the shape is painted, and the fill creeps `under` pixels
+ * further, beneath the soft edges of the lines, so there's no pale rim. The
+ * canvas is see-through where nothing is drawn, so those pixels count as
+ * paper. Returns how many grid cells were filled.
  */
 export function floodFill(
   img: { data: Uint8ClampedArray; width: number; height: number },
-  x: number,
-  y: number,
+  bx: number,
+  by: number,
   rgb: [number, number, number],
-  under = 2,
+  { under = 2, gap = FILL_GAP, grid = BOARD }: FillOptions = {},
 ): number {
   const { data, width, height } = img
-  if (x < 0 || y < 0 || x >= width || y >= height) return 0
-  const at = (y * width + x) * 4
-  const seed = [data[at], data[at + 1], data[at + 2], data[at + 3]]
-  // Compared as colours over white paper, so "see-through" and "white" match.
-  const flat = (i: number): [number, number, number] => {
-    const a = data[i + 3] / 255
-    return [data[i] * a + 255 * (1 - a), data[i + 1] * a + 255 * (1 - a), data[i + 2] * a + 255 * (1 - a)]
+  const G = grid
+  const cellOf = (b: number) => Math.min(G - 1, Math.max(0, Math.floor((b / BOARD) * G)))
+  const sx = cellOf(bx)
+  const sy = cellOf(by)
+  // The pixel under the middle of a cell.
+  const pixelOf = (cx: number, cy: number) => {
+    const px = Math.min(width - 1, Math.floor(((cx + 0.5) / G) * width))
+    const py = Math.min(height - 1, Math.floor(((cy + 0.5) / G) * height))
+    return (py * width + px) * 4
   }
-  const s0 = flat(at)
+  const seedAt = pixelOf(sx, sy)
+  // Compared as colours over white paper, so "see-through" and "white" match.
+  const sa = data[seedAt + 3] / 255
+  const s0r = data[seedAt] * sa + 255 * (1 - sa)
+  const s0g = data[seedAt + 1] * sa + 255 * (1 - sa)
+  const s0b = data[seedAt + 2] * sa + 255 * (1 - sa)
+  const limit = FILL_TOLERANCE * 1.5
   const same = (i: number) => {
-    const [r, g, b] = flat(i)
-    return Math.abs(r - s0[0]) + Math.abs(g - s0[1]) + Math.abs(b - s0[2]) <= FILL_TOLERANCE * 1.5
+    const a = data[i + 3] / 255
+    const paper = 255 * (1 - a)
+    return (
+      Math.abs(data[i] * a + paper - s0r) + Math.abs(data[i + 1] * a + paper - s0g) + Math.abs(data[i + 2] * a + paper - s0b) <=
+      limit
+    )
   }
   // Filling with the colour that's already there does nothing.
-  if (seed[3] === 255 && seed[0] === rgb[0] && seed[1] === rgb[1] && seed[2] === rgb[2]) return 0
+  if (data[seedAt + 3] === 255 && data[seedAt] === rgb[0] && data[seedAt + 1] === rgb[1] && data[seedAt + 2] === rgb[2]) {
+    return 0
+  }
 
-  const filled = new Uint8Array(width * height)
-  const stack = [x, y]
-  let count = 0
-  // Scanline fill: run left and right along each row, then look above and below.
+  const cells = G * G
+  const open = new Uint8Array(cells)
+  for (let cy = 0; cy < G; cy++) for (let cx = 0; cx < G; cx++) open[cy * G + cx] = same(pixelOf(cx, cy)) ? 1 : 0
+
+  const seed = sy * G + sx
+  if (!open[seed]) return 0
+
+  // How far each open cell is from the nearest line, in cells x 3.
+  const toLine = distances(G, (i) => !open[i])
+  const reach = Math.round((gap / BOARD) * G * 3)
+  // Tapped in a spot narrower than the gap: close only what still lets it pour.
+  const keep = Math.max(0, Math.min(reach, toLine[seed] - 3))
+
+  const core = new Uint8Array(cells)
+  const stack = [seed]
+  core[seed] = 1
   while (stack.length) {
-    const sy = stack.pop() as number
-    let sx = stack.pop() as number
-    let i = sy * width + sx
-    if (filled[i] || !same(i * 4)) continue
-    while (sx > 0 && !filled[i - 1] && same((i - 1) * 4)) {
-      sx--
-      i--
-    }
-    let upOpen = false
-    let downOpen = false
-    while (sx < width && !filled[i] && same(i * 4)) {
-      filled[i] = 1
-      count++
-      if (sy > 0) {
-        const open = !filled[i - width] && same((i - width) * 4)
-        if (open && !upOpen) stack.push(sx, sy - 1)
-        upOpen = open
+    const i = stack.pop() as number
+    const x = i % G
+    const y = (i - x) / G
+    const next = [x > 0 ? i - 1 : -1, x < G - 1 ? i + 1 : -1, y > 0 ? i - G : -1, y < G - 1 ? i + G : -1]
+    for (const j of next) {
+      if (j >= 0 && !core[j] && open[j] && toLine[j] > keep) {
+        core[j] = 1
+        stack.push(j)
       }
-      if (sy < height - 1) {
-        const open = !filled[i + width] && same((i + width) * 4)
-        if (open && !downOpen) stack.push(sx, sy + 1)
-        downOpen = open
-      }
-      sx++
-      i++
     }
   }
-  if (count === 0) return 0
+  // Grow back to the lines.
+  const shape = core
+  let count = 0
+  if (keep > 0) {
+    const toCore = distances(G, (i) => core[i] === 1)
+    for (let i = 0; i < cells; i++) if (open[i] && toCore[i] <= keep) shape[i] = 1
+  }
+  for (let i = 0; i < cells; i++) count += shape[i]
 
-  // Grow the filled area a few pixels under the surrounding lines.
-  let edge = filled
+  // Paint, pixel by pixel. 1 = in the shape, 2 = just under a line next to it.
+  const mark = new Uint8Array(width * height)
+  const column = new Int32Array(width)
+  for (let x = 0; x < width; x++) column[x] = Math.min(G - 1, Math.floor(((x + 0.5) / width) * G))
+  for (let y = 0; y < height; y++) {
+    const row = Math.min(G - 1, Math.floor(((y + 0.5) / height) * G)) * G
+    const at = y * width
+    for (let x = 0; x < width; x++) if (shape[row + column[x]]) mark[at + x] = 1
+  }
+  let edge = mark
   for (let step = 0; step < under; step++) {
     const grown = edge.slice()
     for (let yy = 0; yy < height; yy++) {
@@ -550,7 +600,7 @@ export function floodFill(
   for (let i = 0; i < edge.length; i++) {
     if (!edge[i]) continue
     const d = i * 4
-    if (edge[i] === 1) {
+    if (edge[i] === 1 && same(d)) {
       data[d] = rgb[0]
       data[d + 1] = rgb[1]
       data[d + 2] = rgb[2]
@@ -565,6 +615,49 @@ export function floodFill(
     }
   }
   return count
+}
+
+/**
+ * For every cell of a size x size grid, roughly how far it is from the
+ * nearest cell where `from` is true, in cells x 3 (a two-pass 3-4 chamfer
+ * distance: steps across cost 3, diagonal steps 4).
+ */
+function distances(size: number, from: (i: number) => boolean): Uint16Array {
+  const far = 65535
+  const d = new Uint16Array(size * size)
+  for (let i = 0; i < d.length; i++) d[i] = from(i) ? 0 : far
+  const last = size - 1
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = y * size + x
+      let v = d[i]
+      if (!v) continue
+      if (x > 0 && d[i - 1] + 3 < v) v = d[i - 1] + 3
+      if (y > 0) {
+        const up = i - size
+        if (d[up] + 3 < v) v = d[up] + 3
+        if (x > 0 && d[up - 1] + 4 < v) v = d[up - 1] + 4
+        if (x < last && d[up + 1] + 4 < v) v = d[up + 1] + 4
+      }
+      d[i] = v
+    }
+  }
+  for (let y = last; y >= 0; y--) {
+    for (let x = last; x >= 0; x--) {
+      const i = y * size + x
+      let v = d[i]
+      if (!v) continue
+      if (x < last && d[i + 1] + 3 < v) v = d[i + 1] + 3
+      if (y < last) {
+        const down = i + size
+        if (d[down] + 3 < v) v = d[down] + 3
+        if (x < last && d[down + 1] + 4 < v) v = d[down + 1] + 4
+        if (x > 0 && d[down - 1] + 4 < v) v = d[down - 1] + 4
+      }
+      d[i] = v
+    }
+  }
+  return d
 }
 
 // ---------------------------------------------------------------------------

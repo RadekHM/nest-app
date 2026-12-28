@@ -275,7 +275,7 @@ describe('the fill bucket', () => {
 
   test('fills inside the lines and nowhere else', () => {
     const img = boxed()
-    expect(floodFill(img, 4, 4, [255, 0, 0], 0)).toBe(16)
+    expect(floodFill(img, 450, 450, [255, 0, 0], { grid: 10, gap: 0, under: 0 })).toBe(16)
     expect(img.px(4, 4)).toEqual([255, 0, 0, 255])
     expect(img.px(3, 6)).toEqual([255, 0, 0, 255])
     expect(img.px(2, 4)).toEqual([35, 48, 42, 255])
@@ -284,13 +284,13 @@ describe('the fill bucket', () => {
 
   test('outside the shape fills the rest of the paper', () => {
     const img = boxed()
-    expect(floodFill(img, 0, 0, [0, 0, 255], 0)).toBe(100 - 36)
+    expect(floodFill(img, 50, 50, [0, 0, 255], { grid: 10, gap: 0, under: 0 })).toBe(100 - 36)
     expect(img.px(4, 4)).toEqual([0, 0, 0, 0])
   })
 
   test('creeps under the lines, which stay on top', () => {
     const img = boxed()
-    floodFill(img, 4, 4, [255, 0, 0], 1)
+    floodFill(img, 450, 450, [255, 0, 0], { grid: 10, gap: 0, under: 1 })
     expect(img.px(2, 4)).toEqual([35, 48, 42, 255])
     expect(img.px(1, 4)).toEqual([0, 0, 0, 0])
   })
@@ -298,7 +298,7 @@ describe('the fill bucket', () => {
   test('a soft line edge is coloured underneath', () => {
     const img = boxed()
     img.data.set([35, 48, 42, 64], (4 * 10 + 3) * 4) // a faint pixel just inside
-    floodFill(img, 5, 5, [255, 0, 0], 1)
+    floodFill(img, 550, 550, [255, 0, 0], { grid: 10, gap: 0, under: 1 })
     const [r, , , a] = img.px(3, 4)
     expect(a).toBe(255)
     expect(r).toBeGreaterThan(150)
@@ -306,8 +306,50 @@ describe('the fill bucket', () => {
 
   test('filling with the colour already there does nothing', () => {
     const img = boxed()
-    floodFill(img, 4, 4, [255, 0, 0], 0)
-    expect(floodFill(img, 4, 4, [255, 0, 0], 0)).toBe(0)
+    floodFill(img, 450, 450, [255, 0, 0], { grid: 10, gap: 0, under: 0 })
+    expect(floodFill(img, 450, 450, [255, 0, 0], { grid: 10, gap: 0, under: 0 })).toBe(0)
+  })
+
+  /**
+   * An N x N picture of a box (board 200 to 800, lines 20 wide) with a
+   * 4-unit gap in its top line: closed to the eye, but on some screens a
+   * pixel of paper shows through.
+   */
+  function leaky(n: number) {
+    const data = new Uint8ClampedArray(n * n * 4)
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        const bx = ((x + 0.5) / n) * 1000
+        const by = ((y + 0.5) / n) * 1000
+        const inBand = (v: number) => (v >= 200 && v < 220) || (v >= 780 && v < 800)
+        const within = (v: number) => v >= 200 && v < 800
+        const wall = (inBand(bx) && within(by)) || (inBand(by) && within(bx))
+        const gap = by < 220 && bx >= 498 && bx < 502
+        if (wall && !gap) data.set([139, 90, 60, 255], (y * n + x) * 4)
+      }
+    }
+    const px = (bx: number, by: number) => {
+      const i = (Math.floor((by / 1000) * n) * n + Math.floor((bx / 1000) * n)) * 4
+      return Array.from(data.slice(i, i + 4))
+    }
+    return { data, width: n, height: n, px }
+  }
+
+  test('a tiny gap in the outline doesn’t let the fill out, on any screen size', () => {
+    for (const n of [250, 333, 500]) {
+      const img = leaky(n)
+      floodFill(img, 500, 500, [255, 0, 0])
+      expect(img.px(500, 500)).toEqual([255, 0, 0, 255])
+      expect(img.px(300, 240)).toEqual([255, 0, 0, 255])
+      expect(img.px(50, 50)).toEqual([0, 0, 0, 0])
+      expect(img.px(500, 150)).toEqual([0, 0, 0, 0])
+    }
+  })
+
+  test('without gap closing, that gap floods the page', () => {
+    const img = leaky(500)
+    floodFill(img, 500, 500, [255, 0, 0], { gap: 0 })
+    expect(img.px(50, 50)).toEqual([255, 0, 0, 255])
   })
 })
 
