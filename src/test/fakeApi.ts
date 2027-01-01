@@ -740,6 +740,9 @@ export function fakeApi(opts: Options = {}) {
     champTiles: vi.fn(async () => (champ.tiles ? [...champ.tiles] : null)),
     setChampTiles: vi.fn(async (tiles: string[]) => {
       if (champ.offline) throw new SendError('offline', true)
+      if (champ.today.me?.started) {
+        throw new SendError('Your tiles are set for today. You can change them before your first guess tomorrow', false)
+      }
       champ.tiles = [...tiles]
       champ.today = { ...champ.today, tiles: [...tiles] }
     }),

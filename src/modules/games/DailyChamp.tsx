@@ -143,6 +143,8 @@ export function DailyChamp({ go }: { go: (to: Route) => void }) {
   const solved = mineSide?.solved ?? false
   const out = !solved && (mineSide?.out ?? false)
   const done = solved || out
+  // Tiles are picked before the day's first guess, then they stay.
+  const started = mineSide?.started ?? false
   const mine = guesses.filter((g) => g.player === me)
   const theirs = guesses.filter((g) => g.player !== me)
   const myCount = mineSide?.guesses ?? mine.length
@@ -155,9 +157,14 @@ export function DailyChamp({ go }: { go: (to: Route) => void }) {
     setPicked(next)
     try {
       await api.setChampTiles(next)
-    } catch {
+    } catch (err) {
       setPicked(before)
-      toast("Your tiles didn't save. Try again in a moment.")
+      if (err instanceof SendError && !err.offline && err.message.includes('set for today')) {
+        toast(err.message)
+        setVersion((v) => v + 1)
+      } else {
+        toast("Your tiles didn't save. Try again in a moment.")
+      }
     }
   }
 
@@ -242,7 +249,7 @@ export function DailyChamp({ go }: { go: (to: Route) => void }) {
         />
       )}
 
-      <TilePicker tiles={tiles} onPick={(next) => void pickTiles(next)} />
+      {!started && <TilePicker tiles={tiles} onPick={(next) => void pickTiles(next)} />}
 
       {mine.length > 0 && (
         <ol className="champ-guesses" aria-label="Your guesses" reversed>
@@ -469,7 +476,8 @@ function GuessesLeft({ used, most }: { used: number; most: number }) {
 
 /**
  * Which eight tiles each guess shows. Tap one you see, then one to put in
- * its place (or another you see, to swap them round). Saved for you only.
+ * its place (or another you see, to swap them round). Saved for you only,
+ * and only before the day's first guess.
  */
 function TilePicker({ tiles, onPick }: { tiles: readonly Trait[]; onPick: (next: Trait[]) => void }) {
   const [open, setOpen] = useState(false)
@@ -503,7 +511,7 @@ function TilePicker({ tiles, onPick }: { tiles: readonly Trait[]; onPick: (next:
     )
   }
   const hint = !chosen
-    ? 'Tap a tile you see, then one to swap it for.'
+    ? 'Tap a tile you see, then one to swap it for. Once you guess, they stay until tomorrow.'
     : 'slot' in chosen
       ? `Now tap what goes where ${TRAIT_NAMES[tiles[chosen.slot]]} is.`
       : `Now tap the tile ${TRAIT_NAMES[chosen.spare]} should replace.`

@@ -252,14 +252,9 @@ describe('Daily Champ', () => {
 })
 
 describe('picking the tiles', () => {
-  test('swap a tile you see for another, and the guesses show it', async () => {
+  test('swap a tile you see for another before the first guess, and the guesses show it', async () => {
     const fake = open('#/m/games/champ', { champAnswer: 103 })
-    await pickChampion('ze', /Zed/)
-    const card = await screen.findByRole('list', { name: "Zed's clues" })
-    expect(within(card).getAllByRole('listitem')).toHaveLength(8)
-    expect(within(card).queryByText('Region')).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Pick your tiles' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Pick your tiles' }))
     const picker = screen.getByRole('region', { name: 'Pick your tiles' })
     fireEvent.click(within(picker).getByRole('button', { name: 'Gender' }))
     expect(picker).toHaveTextContent('Now tap what goes where Gender is.')
@@ -275,30 +270,52 @@ describe('picking the tiles', () => {
       'regions',
       'release_year',
     ])
-    const after = screen.getByRole('list', { name: "Zed's clues" })
-    expect(within(after).getByLabelText('Region: Ionia, the same')).toHaveClass('tile--exact')
-    expect(within(after).queryByText('Gender')).not.toBeInTheDocument()
     // Gender is a spare now.
     expect(within(within(picker).getByRole('list', { name: 'More tiles' })).getByRole('button', { name: /Gender/ })).toBeInTheDocument()
+
+    await pickChampion('ze', /Zed/)
+    const card = await screen.findByRole('list', { name: "Zed's clues" })
+    expect(within(card).getAllByRole('listitem')).toHaveLength(8)
+    expect(within(card).getByLabelText('Region: Ionia, the same')).toHaveClass('tile--exact')
+    expect(within(card).queryByText('Gender')).not.toBeInTheDocument()
+    // Once the day has started, the pick stays.
+    expect(screen.queryByRole('region', { name: 'Pick your tiles' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pick your tiles' })).not.toBeInTheDocument()
   })
 
   test('a spare first, then the tile it replaces; numbers get an arrow; back to the usual', async () => {
     const fake = open('#/m/games/champ', { champAnswer: 103 })
-    await pickChampion('ze', /Zed/)
     fireEvent.click(await screen.findByRole('button', { name: 'Pick your tiles' }))
     const picker = screen.getByRole('region', { name: 'Pick your tiles' })
+    expect(within(picker).queryByRole('button', { name: 'Back to the usual' })).not.toBeInTheDocument()
     fireEvent.click(within(picker).getByRole('button', { name: /Attack range/ }))
     fireEvent.click(within(within(picker).getByRole('list', { name: 'Tiles you see' })).getByRole('button', { name: 'Position' }))
     await waitFor(() => expect(fake.api.setChampTiles).toHaveBeenCalledTimes(1))
     expect(fake.api.setChampTiles.mock.calls[0][0][0]).toBe('attack_range')
-    const card = screen.getByRole('list', { name: "Zed's clues" })
-    expect(within(card).getByLabelText('Attack range: 125, not it, the answer is higher')).toHaveTextContent('125 ↑')
 
     fireEvent.click(within(picker).getByRole('button', { name: 'Back to the usual' }))
     await waitFor(() => expect(fake.api.setChampTiles).toHaveBeenCalledTimes(2))
     expect(fake.api.setChampTiles.mock.calls[1][0][0]).toBe('positions')
+    fireEvent.click(within(picker).getByRole('button', { name: /Attack range/ }))
+    fireEvent.click(within(within(picker).getByRole('list', { name: 'Tiles you see' })).getByRole('button', { name: 'Position' }))
+    await waitFor(() => expect(fake.api.setChampTiles).toHaveBeenCalledTimes(3))
     fireEvent.click(within(picker).getByRole('button', { name: 'Done' }))
     expect(screen.queryByRole('region', { name: 'Pick your tiles' })).not.toBeInTheDocument()
+
+    await pickChampion('ze', /Zed/)
+    const card = await screen.findByRole('list', { name: "Zed's clues" })
+    expect(within(card).getByLabelText('Attack range: 125, not it, the answer is higher')).toHaveTextContent('125 ↑')
+  })
+
+  test('a pick the database turns away (a guess from another phone) is put back and says why', async () => {
+    const fake = open('#/m/games/champ')
+    fireEvent.click(await screen.findByRole('button', { name: 'Pick your tiles' }))
+    const picker = screen.getByRole('region', { name: 'Pick your tiles' })
+    fake.champ.today = { ...fake.champ.today, me: { ...fake.champ.today.me!, started: true, guesses: 1 } }
+    fireEvent.click(within(picker).getByRole('button', { name: 'Gender' }))
+    fireEvent.click(within(picker).getByRole('button', { name: /Region/ }))
+    expect(await screen.findByText('Your tiles are set for today. You can change them before your first guess tomorrow')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Pick your tiles' })).not.toBeInTheDocument())
   })
 
   test('a saved pick comes with the day, and older guesses show a blank for a new tile', async () => {
@@ -323,6 +340,8 @@ describe('picking the tiles', () => {
     expect(tiles[0]).toHaveAccessibleName('Move speed: not on this guess')
     expect(tiles[0]).toHaveClass('tile--missing')
     expect(tiles[1]).toHaveAccessibleName('Position: Mid, some in common')
+    // Already guessing today, so no picker.
+    expect(screen.queryByRole('button', { name: 'Pick your tiles' })).not.toBeInTheDocument()
   })
 })
 
