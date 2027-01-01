@@ -143,9 +143,9 @@ export function DailyChamp({ go }: { go: (to: Route) => void }) {
   const solved = mineSide?.solved ?? false
   const out = !solved && (mineSide?.out ?? false)
   const done = solved || out
-  // Tiles are picked before the day's first guess, then they stay.
-  const started = mineSide?.started ?? false
   const mine = guesses.filter((g) => g.player === me)
+  // Tiles are picked before the day's first guess, then they stay.
+  const started = (mineSide?.started ?? false) || mine.length > 0
   const theirs = guesses.filter((g) => g.player !== me)
   const myCount = mineSide?.guesses ?? mine.length
   const most = today.max_guesses ?? MAX_GUESSES
