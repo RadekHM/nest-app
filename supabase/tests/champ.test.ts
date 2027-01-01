@@ -4,7 +4,8 @@
 // hidden until you've found it, the tiles compare traits the way we agreed,
 // each guess counts once, the hints open on time, and the duel and the
 // dashboard pick the right winner on every kind of day. Since 2027-01-01:
-// 15 guesses a day, hints at 4, 8 and 10, twelve tiles to pick from.
+// 15 guesses a day, hints at 4, 8 and 10, twelve tiles to pick from
+// before the day's first guess.
 import { PGlite } from '@electric-sql/pglite'
 import { beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import { actAs, migrate, migrateFrom } from './standin'
@@ -563,6 +564,21 @@ describe('picking the tiles', () => {
     expect((await today(asDidem)).tiles).toBeUndefined()
     await choose(asRadek, ['classes'])
     expect((await today(asRadek)).tiles).toEqual(['classes'])
+  })
+
+  test('the pick is made before the first guess of the day, then it stays until tomorrow', async () => {
+    const round = await dayWith(AHRI)
+    await choose(asRadek, ['regions', 'positions'])
+    await guess(asRadek, round, ZED)
+    await expect(choose(asRadek, ['gender'])).rejects.toThrow(/set for today/)
+    expect((await today(asRadek)).tiles).toEqual(['regions', 'positions'])
+    // Didem hasn't guessed yet, so hers is still open.
+    await choose(asDidem, ['gender'])
+    await playOut(asRadek, round, AHRI, 2)
+    await expect(choose(asRadek, ['gender'])).rejects.toThrow(/set for today/)
+    await nextDay()
+    await choose(asRadek, ['gender'])
+    expect((await today(asRadek)).tiles).toEqual(['gender'])
   })
 
   test("nobody sees or changes someone else's pick, and only real tiles, up to eight", async () => {
