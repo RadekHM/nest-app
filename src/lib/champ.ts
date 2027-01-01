@@ -4,9 +4,27 @@
 
 export type Match = 'exact' | 'partial' | 'none'
 
-export const TRAITS = ['positions', 'classes', 'damage', 'species', 'ranges', 'resources', 'gender', 'release_year'] as const
-/** Region was a tile before Damage type took its place; older guesses still show it. */
-export type Trait = (typeof TRAITS)[number] | 'regions'
+/** Every tile a guess gets, in the database's order. */
+export const TRAITS = [
+  'positions',
+  'classes',
+  'damage',
+  'species',
+  'ranges',
+  'resources',
+  'gender',
+  'release_year',
+  'regions',
+  'difficulty',
+  'attack_range',
+  'move_speed',
+] as const
+export type Trait = (typeof TRAITS)[number]
+
+/** How many tiles a guess shows; each of us picks which. */
+export const TILE_SLOTS = 8
+/** The eight we've always had, until someone picks others. */
+export const DEFAULT_TILES: Trait[] = TRAITS.slice(0, TILE_SLOTS)
 
 export const TRAIT_NAMES: Record<Trait, string> = {
   positions: 'Position',
@@ -18,7 +36,54 @@ export const TRAIT_NAMES: Record<Trait, string> = {
   resources: 'Resource',
   gender: 'Gender',
   release_year: 'Released',
+  difficulty: 'Difficulty',
+  attack_range: 'Attack range',
+  move_speed: 'Move speed',
 }
+
+/** A line on each tile for the picker, so the new ones make sense. */
+export const TRAIT_ABOUT: Record<Trait, string> = {
+  positions: 'Top, Jungle, Mid, ADC or Support',
+  classes: 'Tank, Fighter, Mage and so on',
+  damage: 'AP, AD, Mixed or True Damage',
+  regions: 'Where they come from in Runeterra',
+  species: 'Human, Yordle, Darkin…',
+  ranges: 'Melee or Ranged',
+  resources: 'Mana, Energy, Fury…',
+  gender: 'Male, Female or other',
+  release_year: 'The year they came out, with an arrow',
+  difficulty: "Riot's 1 to 10, with an arrow",
+  attack_range: 'How far their basic attack reaches, with an arrow',
+  move_speed: 'How fast they walk, with an arrow',
+}
+
+/** The tiles to show, from a saved pick: known ones only, no repeats, at most eight. */
+export function tileChoice(saved: readonly string[] | null | undefined): Trait[] {
+  const known = (saved ?? []).filter((t, i, all): t is Trait => (TRAITS as readonly string[]).includes(t) && all.indexOf(t) === i)
+  return known.length ? known.slice(0, TILE_SLOTS) : DEFAULT_TILES
+}
+
+/** A guess's tiles in the order picked. Guesses from before a tile existed get an empty one. */
+export function pickTiles(tiles: Tile[], choice: readonly Trait[]): Tile[] {
+  return choice.map((trait) => tiles.find((t) => t.trait === trait) ?? { trait, value: null, match: 'none', missing: true })
+}
+
+export const REGIONS = [
+  'Bandle City',
+  'Bilgewater',
+  'Demacia',
+  'Freljord',
+  'Ionia',
+  'Ixtal',
+  'Noxus',
+  'Piltover',
+  'Shadow Isles',
+  'Shurima',
+  'Targon',
+  'Void',
+  'Zaun',
+  'Runeterra',
+] as const
 
 /** The values each trait may take, as the database allows them. */
 export const TRAIT_VALUES = {
@@ -55,17 +120,21 @@ export const TRAIT_VALUES = {
   resources: ['Mana', 'Energy', 'Health', 'None', 'Fury', 'Rage', 'Heat', 'Ferocity', 'Blood Well', 'Flow', 'Courage', 'Shield', 'Grit'],
   gender: ['Male', 'Female', 'Other', 'Unknown'],
   damage: ['AP', 'AD', 'Mixed', 'True Damage'],
+  regions: REGIONS,
 } as const
 
-export type ListTrait = Exclude<Trait, 'gender' | 'release_year' | 'damage' | 'regions'>
-export const LIST_TRAITS: ListTrait[] = ['positions', 'classes', 'species', 'ranges', 'resources']
+
+export type ListTrait = Extract<Trait, 'positions' | 'classes' | 'regions' | 'species' | 'ranges' | 'resources'>
+export const LIST_TRAITS: ListTrait[] = ['positions', 'classes', 'regions', 'species', 'ranges', 'resources']
 
 export interface Tile {
   trait: Trait
   value: string | string[] | number | null
   match: Match
-  /** Release year only: the answer came out later or earlier. */
-  arrow?: 'later' | 'earlier'
+  /** Release year: the answer came out later or earlier. Numbers: the answer is higher or lower. */
+  arrow?: 'later' | 'earlier' | 'higher' | 'lower'
+  /** The guess is older than this tile, so there's nothing to show. */
+  missing?: boolean
 }
 
 /** What a guess showed, kept as it was at the time. */
@@ -89,7 +158,13 @@ export interface Champion {
   resources: string[]
   gender: string | null
   release_year: number | null
+  regions: string[]
+  difficulty: number | null
+  attack_range: number | null
+  move_speed: number | null
   lore: string[]
+  abilities: string[]
+  ultimate: string | null
   ready: boolean
 }
 
@@ -100,12 +175,23 @@ export interface ChampRef {
   title: string
 }
 
-export type HintKey = 'title' | 'lore' | 'letter'
+/** Title and first letter were the hints before 2027; old days still list them. */
+export type HintKey = 'lore' | 'ability' | 'ultimate' | 'title' | 'letter'
+export const HINT_NAMES: Record<HintKey, string> = {
+  lore: 'A lore fact',
+  ability: 'An ability',
+  ultimate: 'The ultimate',
+  title: 'Title',
+  letter: 'First letter',
+}
 export const HINTS: { key: HintKey; name: string; after: number }[] = [
-  { key: 'title', name: 'Title', after: 5 },
-  { key: 'lore', name: 'A lore fact', after: 10 },
-  { key: 'letter', name: 'First letter', after: 15 },
+  { key: 'lore', name: HINT_NAMES.lore, after: 4 },
+  { key: 'ability', name: HINT_NAMES.ability, after: 8 },
+  { key: 'ultimate', name: HINT_NAMES.ultimate, after: 10 },
 ]
+
+/** Guesses a day. After that you're out and the champion is shown. */
+export const MAX_GUESSES = 15
 
 /** The hint that opens with exactly this many guesses, if one does. */
 export const hintOpenedBy = (guesses: number) => HINTS.find((h) => h.after === guesses)
@@ -115,6 +201,8 @@ export interface ChampSide {
   player: string
   started: boolean
   solved: boolean
+  /** Used every guess without finding it. */
+  out?: boolean
   guesses?: number
   seconds?: number
   hints?: HintKey[]
@@ -136,8 +224,13 @@ export interface ChampToday {
   others?: ChampSide[]
   /** The hints I've opened, with their text. */
   hints?: Partial<Record<HintKey, string>>
+  /** A hint that isn't what it's usually called: "Another ability" when the ultimate would give it away. */
+  hint_names?: Partial<Record<HintKey, string>>
+  max_guesses?: number
+  /** The tiles I picked, if I have. */
+  tiles?: string[]
   outcome?: ChampOutcome
-  /** Once I've found it. */
+  /** Once I've found it or run out of guesses. */
   champion?: ChampRef
   yesterday?: {
     round_id: string
@@ -162,6 +255,7 @@ export interface ChampGuessResult {
   result: ChampGuessShown
   guesses: number
   solved: boolean
+  out?: boolean
   seconds?: number
   champion?: ChampRef
 }
@@ -198,7 +292,13 @@ export interface ChampTraits {
   resources?: string[]
   gender?: string | null
   release_year?: number | null
+  regions?: string[]
+  difficulty?: number | null
+  attack_range?: number | null
+  move_speed?: number | null
   lore?: string[]
+  abilities?: string[]
+  ultimate?: string | null
   ready?: boolean
 }
 
@@ -220,6 +320,7 @@ const guessesWord = (n: number) => `${n} ${n === 1 ? 'guess' : 'guesses'}`
 
 /** The text on a tile. */
 export function tileText(tile: Tile): string {
+  if (tile.missing) return '–'
   if (tile.value === null || tile.value === undefined) return '?'
   if (Array.isArray(tile.value)) return tile.value.join(', ')
   return String(tile.value)
@@ -232,9 +333,12 @@ export function tileLabel(tile: Tile): string {
       ? 'the same'
       : tile.match === 'partial'
         ? 'some in common'
-        : tile.arrow
+        : tile.arrow === 'later' || tile.arrow === 'earlier'
           ? `not it, it came out ${tile.arrow}`
-          : 'not it'
+          : tile.arrow
+            ? `not it, the answer is ${tile.arrow}`
+            : 'not it'
+  if (tile.missing) return `${TRAIT_NAMES[tile.trait]}: not on this guess`
   return `${TRAIT_NAMES[tile.trait]}: ${tileText(tile)}, ${how}`
 }
 
@@ -244,13 +348,21 @@ export function champMoment(t: ChampToday, me: string, names: Record<string, str
   const mine = t.me
   const other = t.others?.[0]
   const otherName = other ? (names[other.player] ?? 'Your partner') : null
+  const o = t.outcome
+  if (mine?.out) {
+    const line = "Out of guesses today"
+    if (o?.result === 'won') return { line: `${line}. ${o.winner === me ? 'You' : otherName} won`, myTurn: false, done: true }
+    if (o?.result === 'nobody') return { line: `${line}. Nobody found it`, myTurn: false, done: true }
+    if (otherName && !other?.solved && !other?.out) return { line: `${line}. Waiting for ${otherName}`, myTurn: false, done: true }
+    return { line, myTurn: false, done: true }
+  }
   if (!mine?.solved) {
     if (other?.solved) return { line: `${otherName} found it. Your turn!`, myTurn: true, done: false }
+    if (other?.out) return { line: `${otherName} ran out of guesses. Find it and you win!`, myTurn: true, done: false }
     if (mine?.started) return { line: `Still hunting, ${guessesWord(mine.guesses ?? 0)} so far`, myTurn: true, done: false }
     return { line: "Guess today's champion", myTurn: true, done: false }
   }
   const got = `Got it in ${guessesWord(mine.guesses ?? 0)}`
-  const o = t.outcome
   if (o?.result === 'won') return { line: o.winner === me ? `${got}. You won today!` : `${got}. ${otherName} won today`, myTurn: false, done: true }
   if (o?.result === 'draw') return { line: `${got}. A draw!`, myTurn: false, done: true }
   if (otherName) return { line: `${got}. Waiting for ${otherName}`, myTurn: false, done: true }
@@ -343,15 +455,55 @@ export interface RosterEntry {
   id: string
   name: string
   title: string
+  difficulty?: number
+  attack_range?: number
+  move_speed?: number
+  /** For a champion we don't have yet: their ability names, from their own file. */
+  abilities?: string[]
+  ultimate?: string
 }
+
+interface DdChampion {
+  key?: unknown
+  id?: unknown
+  name?: unknown
+  title?: unknown
+  info?: { difficulty?: unknown }
+  stats?: { attackrange?: unknown; movespeed?: unknown }
+}
+
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
 
 /** Data Dragon's champion.json, as the rows champ_roster_sync takes. */
 export function rosterFrom(json: unknown): RosterEntry[] {
-  const data = (json as { data?: Record<string, Partial<RosterEntry>> } | null)?.data
+  const data = (json as { data?: Record<string, DdChampion> } | null)?.data
   if (!data || typeof data !== 'object') return []
   return Object.values(data)
-    .filter((c): c is RosterEntry => typeof c?.key === 'string' && typeof c.id === 'string' && typeof c.name === 'string')
-    .map((c) => ({ key: c.key, id: c.id, name: c.name, title: typeof c.title === 'string' ? c.title : '' }))
+    .filter((c) => typeof c?.key === 'string' && typeof c.id === 'string' && typeof c.name === 'string')
+    .map((c) => {
+      const entry: RosterEntry = { key: c.key as string, id: c.id as string, name: c.name as string, title: typeof c.title === 'string' ? c.title : '' }
+      const difficulty = num(c.info?.difficulty)
+      const reach = num(c.stats?.attackrange)
+      const speed = num(c.stats?.movespeed)
+      if (difficulty !== undefined) entry.difficulty = difficulty
+      if (reach !== undefined) entry.attack_range = reach
+      if (speed !== undefined) entry.move_speed = speed
+      return entry
+    })
+}
+
+/**
+ * One champion's own Data Dragon file: the passive and first three ability
+ * names, and the ultimate. The database leaves out any that give the
+ * champion away.
+ */
+export function abilitiesFrom(json: unknown, id: string): { abilities: string[]; ultimate?: string } {
+  const c = (json as { data?: Record<string, { passive?: { name?: unknown }; spells?: { name?: unknown }[] }> } | null)?.data?.[id]
+  const name = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
+  const spells = Array.isArray(c?.spells) ? c.spells : []
+  const abilities = [name(c?.passive?.name), ...spells.slice(0, 3).map((s) => name(s?.name))].filter((n): n is string => !!n)
+  const ultimate = name(spells[3]?.name)
+  return ultimate ? { abilities, ultimate } : { abilities }
 }
 
 /** The notice Riot asks fan projects to show. */

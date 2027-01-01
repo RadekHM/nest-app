@@ -1,12 +1,16 @@
 import { describe, expect, test } from 'vitest'
 import {
+  DEFAULT_TILES,
+  abilitiesFrom,
   champMoment,
   champNorm,
   duration,
   newerVersion,
   outcomeLine,
+  pickTiles,
   portraitUrl,
   rosterFrom,
+  tileChoice,
   searchChampions,
   tileLabel,
   tileText,
@@ -94,6 +98,33 @@ describe('words', () => {
     ).toBe('Got it in 1 guess. Waiting for Didem')
   })
 
+  test('running out of guesses has its own lines', () => {
+    const out = { player: 'u-radek', started: true, solved: false, out: true, guesses: 15 }
+    expect(champMoment(day({ me: out, others: [{ player: 'u-didem', started: true, solved: false }] }), 'u-radek', names)).toEqual({
+      line: 'Out of guesses today. Waiting for Didem',
+      myTurn: false,
+      done: true,
+    })
+    expect(
+      champMoment(
+        day({ me: out, others: [{ player: 'u-didem', started: true, solved: true }], outcome: { result: 'won', winner: 'u-didem' } }),
+        'u-radek',
+        names,
+      ).line,
+    ).toBe('Out of guesses today. Didem won')
+    expect(
+      champMoment(day({ me: out, others: [{ player: 'u-didem', started: true, solved: false, out: true }], outcome: { result: 'nobody' } }), 'u-radek', names)
+        .line,
+    ).toBe('Out of guesses today. Nobody found it')
+    expect(
+      champMoment(
+        day({ me: { player: 'u-radek', started: true, solved: false, guesses: 2 }, others: [{ player: 'u-didem', started: true, solved: false, out: true }] }),
+        'u-radek',
+        names,
+      ),
+    ).toEqual({ line: 'Didem ran out of guesses. Find it and you win!', myTurn: true, done: false })
+  })
+
   test('every kind of day has its headline', () => {
     expect(outcomeLine({ result: 'won', winner: 'u-didem' }, 'u-radek', names)).toBe('Didem won')
     expect(outcomeLine({ result: 'won', winner: 'u-radek' }, 'u-radek', names)).toBe('You won!')
@@ -127,5 +158,70 @@ describe('Data Dragon', () => {
       }),
     ).toEqual([{ key: '103', id: 'Ahri', name: 'Ahri', title: 'the Nine-Tailed Fox' }])
     expect(rosterFrom(null)).toEqual([])
+  })
+
+  test("Riot's difficulty, attack range and move speed come along when they're numbers", () => {
+    expect(
+      rosterFrom({
+        data: {
+          Locke: { key: '805', id: 'Locke', name: 'Locke', title: 'the Ashen Exorcist', info: { difficulty: 5 }, stats: { attackrange: 125, movespeed: 340 } },
+          Odd: { key: '1', id: 'Odd', name: 'Odd', title: '', info: { difficulty: 'hard' }, stats: { movespeed: null } },
+        },
+      }),
+    ).toEqual([
+      { key: '805', id: 'Locke', name: 'Locke', title: 'the Ashen Exorcist', difficulty: 5, attack_range: 125, move_speed: 340 },
+      { key: '1', id: 'Odd', name: 'Odd', title: '' },
+    ])
+  })
+
+  test("a champion's own file gives the passive, three abilities and the ultimate", () => {
+    const file = {
+      data: {
+        Locke: {
+          passive: { name: 'Silver Stake' },
+          spells: [{ name: 'Ritual Nails' }, { name: 'Soul Ignition' }, { name: 'Ashen Pursuit' }, { name: 'Purgatory' }],
+        },
+      },
+    }
+    expect(abilitiesFrom(file, 'Locke')).toEqual({
+      abilities: ['Silver Stake', 'Ritual Nails', 'Soul Ignition', 'Ashen Pursuit'],
+      ultimate: 'Purgatory',
+    })
+    expect(abilitiesFrom({ data: {} }, 'Locke')).toEqual({ abilities: [] })
+    expect(abilitiesFrom(null, 'Locke')).toEqual({ abilities: [] })
+  })
+})
+
+describe('picking the tiles', () => {
+  test('no pick, or nothing usable, means the usual eight', () => {
+    expect(tileChoice(undefined)).toEqual(DEFAULT_TILES)
+    expect(tileChoice([])).toEqual(DEFAULT_TILES)
+    expect(tileChoice(['favourite_colour'])).toEqual(DEFAULT_TILES)
+    expect(DEFAULT_TILES).toEqual(['positions', 'classes', 'damage', 'species', 'ranges', 'resources', 'gender', 'release_year'])
+  })
+
+  test('a pick keeps its order, drops repeats and unknowns, and stops at eight', () => {
+    expect(tileChoice(['move_speed', 'regions', 'move_speed', 'nope', 'gender'])).toEqual(['move_speed', 'regions', 'gender'])
+    expect(
+      tileChoice(['positions', 'classes', 'damage', 'species', 'ranges', 'resources', 'gender', 'release_year', 'regions']),
+    ).toHaveLength(8)
+  })
+
+  test("a guess's tiles come out in the picked order, with a blank for one it never had", () => {
+    const tiles = [
+      { trait: 'positions' as const, value: ['Mid'], match: 'exact' as const },
+      { trait: 'gender' as const, value: 'Male', match: 'none' as const },
+    ]
+    expect(pickTiles(tiles, ['gender', 'difficulty', 'positions'])).toEqual([
+      tiles[1],
+      { trait: 'difficulty', value: null, match: 'none', missing: true },
+      tiles[0],
+    ])
+    expect(tileText({ trait: 'difficulty', value: null, match: 'none', missing: true })).toBe('–')
+  })
+
+  test('numbers say which way the answer is', () => {
+    expect(tileLabel({ trait: 'move_speed', value: 330, match: 'none', arrow: 'higher' })).toBe('Move speed: 330, not it, the answer is higher')
+    expect(tileLabel({ trait: 'difficulty', value: 7, match: 'none', arrow: 'lower' })).toBe('Difficulty: 7, not it, the answer is lower')
   })
 })

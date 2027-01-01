@@ -3,7 +3,8 @@
 // Checks Daily Champ against the real migrations: today's champion stays
 // hidden until you've found it, the tiles compare traits the way we agreed,
 // each guess counts once, the hints open on time, and the duel and the
-// dashboard pick the right winner on every kind of day.
+// dashboard pick the right winner on every kind of day. Since 2027-01-01:
+// 15 guesses a day, hints at 4, 8 and 10, twelve tiles to pick from.
 import { PGlite } from '@electric-sql/pglite'
 import { beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import { actAs, migrate, migrateFrom } from './standin'
@@ -22,6 +23,9 @@ const GAREN = 86
 const JINX = 222
 const SONA = 37
 const KAISA = 145
+const LOCKE = 805
+const ZAAHEN = 904
+const ROSTER = 173
 
 let db: PGlite
 let as: ReturnType<typeof actAs>
@@ -36,6 +40,7 @@ interface Side {
   player: string
   started: boolean
   solved: boolean
+  out?: boolean
   guesses?: number
   seconds?: number
   hints?: string[]
@@ -54,6 +59,9 @@ interface Today {
   me: Side
   others: Side[]
   hints: Record<string, string>
+  hint_names?: Record<string, string>
+  max_guesses: number
+  tiles?: string[]
   outcome: Outcome
   champion?: { key: number; name: string; title: string; dd_id: string }
   yesterday?: { day: string; champion: { key: number; name: string }; outcome: Outcome; sides: Side[] }
@@ -63,7 +71,7 @@ interface Tile {
   trait: string
   value: unknown
   match: 'exact' | 'partial' | 'none'
-  arrow?: 'earlier' | 'later'
+  arrow?: 'earlier' | 'later' | 'higher' | 'lower'
 }
 
 interface GuessResult {
@@ -72,6 +80,7 @@ interface GuessResult {
   result: { key: number; name: string; tiles: Tile[] }
   guesses: number
   solved: boolean
+  out?: boolean
   seconds?: number
   champion?: { key: number; name: string }
 }
@@ -172,16 +181,55 @@ beforeAll(async () => {
 
 describe('the roster', () => {
   test('every seeded champion is complete, ready, and keeps its name out of the lore', async () => {
-    const { rows } = await db.query<{ name: string; lore: string[]; ready: boolean; damage: string | null }>(
-      `select name, lore, ready, damage from public.champions`,
-    )
-    expect(rows.length).toBe(171)
+    const { rows } = await db.query<{
+      name: string
+      lore: string[]
+      ready: boolean
+      damage: string | null
+      regions: string[]
+      abilities: string[]
+      difficulty: number | null
+      attack_range: number | null
+      move_speed: number | null
+    }>(`select name, lore, ready, damage, regions, abilities, difficulty, attack_range, move_speed from public.champions`)
+    expect(rows.length).toBe(ROSTER)
     for (const c of rows) {
       expect(c.ready).toBe(true)
       expect(c.damage).not.toBeNull()
       expect(c.lore).toHaveLength(3)
       for (const fact of c.lore) expect(fact.toLowerCase()).not.toContain(c.name.toLowerCase())
+      expect(c.regions.length, c.name).toBeGreaterThan(0)
+      expect(c.abilities.length, c.name).toBeGreaterThan(0)
+      expect(c.difficulty, c.name).toBeGreaterThanOrEqual(1)
+      expect(c.attack_range, c.name).toBeGreaterThanOrEqual(100)
+      expect(c.move_speed, c.name).toBeGreaterThanOrEqual(300)
     }
+  })
+
+  test('Locke and Zaahen, the champions the sync missed, are in', async () => {
+    const { rows } = await db.query<{ key: number; name: string; title: string; ready: boolean; ultimate: string }>(
+      `select key, name, title, ready, ultimate from public.champions where key in ($1, $2) order by key`,
+      [LOCKE, ZAAHEN],
+    )
+    expect(rows).toEqual([
+      { key: LOCKE, name: 'Locke', title: 'the Ashen Exorcist', ready: true, ultimate: 'Purgatory' },
+      { key: ZAAHEN, name: 'Zaahen', title: 'The Unsundered', ready: true, ultimate: 'Grim Deliverance' },
+    ])
+  })
+
+  test('no hint gives the champion away: not the lore, the abilities or the ultimate', async () => {
+    const { rows } = await db.query<{ name: string; said: string }>(
+      `select c.name, s as said
+       from public.champions c, unnest(c.lore || c.abilities || coalesce(c.ultimate, '')) s
+       where s <> '' and public.champ_spoils(c.name, c.title, s)`,
+    )
+    expect(rows).toEqual([])
+    const spoils = async (name: string, title: string, said: string) =>
+      (await db.query<{ r: boolean }>(`select public.champ_spoils($1, $2, $3) as r`, [name, title, said])).rows[0].r
+    expect(await spoils('Kassadin', 'the Void Walker', 'Walks into the Void')).toBe(true)
+    expect(await spoils('Miss Fortune', 'the Bounty Hunter', 'Fortune favours her')).toBe(true)
+    expect(await spoils('Garen', 'The Might of Demacia', 'Demacian Justice')).toBe(true)
+    expect(await spoils('Ahri', 'the Nine-Tailed Fox', 'Spirit Rush')).toBe(false)
   })
 
   test('no lore fact repeats a word from its champion\'s title', async () => {
@@ -195,7 +243,7 @@ describe('the roster', () => {
 
   test('anyone signed in reads the roster, nobody writes to it', async () => {
     const seen = await asDidem(() => db.query(`select key from public.champions`))
-    expect(seen.rows.length).toBe(171)
+    expect(seen.rows.length).toBe(ROSTER)
     await expect(asRadek(() => db.query(`update public.champions set name = 'X' where key = $1`, [AHRI]))).rejects.toThrow()
     await expect(asRadek(() => db.query(`delete from public.champions where key = $1`, [AHRI]))).rejects.toThrow()
   })
@@ -273,6 +321,25 @@ describe('guessing', () => {
     expect(tile(zed, 'resources').match).toBe('none')
     expect(tile(zed, 'gender').match).toBe('none')
     expect(tile(zed, 'release_year')).toMatchObject({ value: 2012, match: 'none', arrow: 'earlier' })
+    // The four extra tiles: Region, and three numbers with an arrow to the answer.
+    expect(tile(zed, 'regions')).toMatchObject({ value: ['Ionia'], match: 'exact' })
+    expect(tile(zed, 'difficulty')).toMatchObject({ value: 7, match: 'none', arrow: 'lower' })
+    expect(tile(zed, 'attack_range')).toMatchObject({ value: 125, match: 'none', arrow: 'higher' })
+    expect(tile(zed, 'move_speed')).toMatchObject({ value: 345, match: 'none', arrow: 'lower' })
+    expect(zed.result.tiles.map((t) => t.trait)).toEqual([
+      'positions',
+      'classes',
+      'damage',
+      'species',
+      'ranges',
+      'resources',
+      'gender',
+      'release_year',
+      'regions',
+      'difficulty',
+      'attack_range',
+      'move_speed',
+    ])
 
     const lux = await guess(asRadek, round, LUX)
     expect(tile(lux, 'ranges').match).toBe('exact')
@@ -280,6 +347,9 @@ describe('guessing', () => {
     expect(tile(lux, 'gender').match).toBe('exact')
     expect(tile(lux, 'damage')).toMatchObject({ value: 'AP', match: 'exact' })
     expect(tile(lux, 'release_year')).toMatchObject({ value: 2010, arrow: 'later' })
+    expect(tile(lux, 'difficulty')).toMatchObject({ value: 5, match: 'exact' })
+    expect(tile(lux, 'difficulty').arrow).toBeUndefined()
+    expect(tile(lux, 'attack_range').match).toBe('exact')
 
     // Mixed has something in common with AP.
     const kaisa = await guess(asRadek, round, KAISA)
@@ -369,28 +439,148 @@ describe('guessing', () => {
 })
 
 describe('hints', () => {
-  test('the title after 5 guesses, a lore fact after 10, the first letter after 15', async () => {
+  test('a lore fact after 4 guesses, an ability after 8, the ultimate after 10', async () => {
     const round = await dayWith(AHRI)
+    await playOut(asRadek, round, AHRI, 3, false)
+    await expect(hint(asRadek, round, 'lore')).rejects.toThrow(/after 4 guesses/)
     await playOut(asRadek, round, AHRI, 4, false)
-    await expect(hint(asRadek, round, 'title')).rejects.toThrow(/after 5 guesses/)
-    await playOut(asRadek, round, AHRI, 5, false)
-    expect(await hint(asRadek, round, 'title')).toBe('the Nine-Tailed Fox')
-    await expect(hint(asRadek, round, 'lore')).rejects.toThrow(/after 10 guesses/)
-    await playOut(asRadek, round, AHRI, 14, false)
-    await expect(hint(asRadek, round, 'letter')).rejects.toThrow(/after 15 guesses/)
-    await playOut(asRadek, round, AHRI, 15, false)
     const lore = await hint(asRadek, round, 'lore')
-    const facts = (await db.query<{ lore: string[] }>(`select lore from public.champions where key = $1`, [AHRI])).rows[0].lore
-    expect(facts).toContain(lore)
-    expect(await hint(asRadek, round, 'letter')).toBe('A')
+    const ahri = (await db.query<{ lore: string[]; abilities: string[] }>(`select lore, abilities from public.champions where key = $1`, [AHRI]))
+      .rows[0]
+    expect(ahri.lore).toContain(lore)
+    await expect(hint(asRadek, round, 'ability')).rejects.toThrow(/after 8 guesses/)
+    await playOut(asRadek, round, AHRI, 9, false)
+    const ability = await hint(asRadek, round, 'ability')
+    expect(ahri.abilities).toContain(ability)
+    await expect(hint(asRadek, round, 'ultimate')).rejects.toThrow(/after 10 guesses/)
+    await playOut(asRadek, round, AHRI, 10, false)
+    expect(await hint(asRadek, round, 'ultimate')).toBe('Spirit Rush')
+    // The title and the first letter are gone: the title was too easy to look up.
+    await expect(hint(asRadek, round, 'title')).rejects.toThrow(/No such hint/)
+    await expect(hint(asRadek, round, 'letter')).rejects.toThrow(/No such hint/)
     await expect(hint(asRadek, round, 'nope')).rejects.toThrow(/No such hint/)
 
     const t = await today(asRadek)
-    expect(t.me.hints).toEqual(['title', 'lore', 'letter'])
-    expect(t.hints).toEqual({ title: 'the Nine-Tailed Fox', lore, letter: 'A' })
+    expect(t.me.hints).toEqual(['lore', 'ability', 'ultimate'])
+    expect(t.hints).toEqual({ lore, ability, ultimate: 'Spirit Rush' })
+    expect(t.hint_names).toBeUndefined()
     // Opening one twice records it once.
-    await hint(asRadek, round, 'title')
-    expect((await today(asRadek)).me.hints).toEqual(['title', 'lore', 'letter'])
+    await hint(asRadek, round, 'lore')
+    expect((await today(asRadek)).me.hints).toEqual(['lore', 'ability', 'ultimate'])
+  })
+
+  test('a champion whose ultimate gives them away gets another ability instead', async () => {
+    // Garen's ultimate is Demacian Justice, and he's the Might of Demacia.
+    const round = await dayWith(GAREN)
+    await playOut(asDidem, round, GAREN, 10, false)
+    const ability = await hint(asDidem, round, 'ability')
+    const ultimate = await hint(asDidem, round, 'ultimate')
+    const garen = (await db.query<{ abilities: string[]; ultimate: string | null }>(`select abilities, ultimate from public.champions where key = $1`, [GAREN]))
+      .rows[0]
+    expect(garen.ultimate).toBeNull()
+    expect(garen.abilities).toContain(ultimate)
+    expect(ultimate).not.toBe(ability)
+    expect((await today(asDidem)).hint_names).toEqual({ ultimate: 'Another ability' })
+  })
+})
+
+describe('15 guesses a day', () => {
+  test("after 15 wrong guesses you're out: the champion is shown and no more guesses count", async () => {
+    const round = await dayWith(AHRI)
+    const wrong = await wrongKeys(AHRI, 16)
+    let last: GuessResult | undefined
+    for (const k of wrong.slice(0, 14)) last = await guess(asRadek, round, k)
+    expect(last).toMatchObject({ guesses: 14, solved: false })
+    expect(last?.out).toBeUndefined()
+    expect(last?.champion).toBeUndefined()
+    // Didem can't see Radek's guesses yet.
+    expect((await asDidem(() => db.query(`select * from public.game_guesses where round_id = $1`, [round]))).rows).toHaveLength(0)
+
+    const lastId = uuid()
+    last = await guess(asRadek, round, wrong[14], lastId)
+    expect(last).toMatchObject({ guesses: 15, solved: false, out: true, champion: { key: AHRI, name: 'Ahri' } })
+    await expect(guess(asRadek, round, wrong[15])).rejects.toThrow(/last guess/)
+    await expect(guess(asRadek, round, AHRI)).rejects.toThrow(/last guess/)
+    // The phone retrying the last one (same id) still gets its answer.
+    const again = await guess(asRadek, round, wrong[14], lastId)
+    expect(again).toMatchObject({ guess_id: lastId, guesses: 15, out: true })
+
+    const mine = await today(asRadek)
+    expect(mine.max_guesses).toBe(15)
+    expect(mine.me).toMatchObject({ started: true, solved: false, out: true, guesses: 15 })
+    expect(mine.champion?.name).toBe('Ahri')
+    // Being out, Radek may now look at the answer and Didem's guesses.
+    expect((await asRadek(() => db.query(`select champ_key from public.champ_answers where round_id = $1`, [round]))).rows).toEqual([
+      { champ_key: AHRI },
+    ])
+    const theirs = await today(asDidem)
+    expect(theirs.others).toEqual([{ player: RADEK, started: true, solved: false, out: true }])
+    expect(theirs.champion).toBeUndefined()
+  })
+
+  test('when the other one is out, solving wins straight away; both out and nobody wins', async () => {
+    const round = await dayWith(AHRI)
+    await playOut(asRadek, round, AHRI, 15, false)
+    expect((await outcomeOf(round)).result).toBe('playing')
+    await playOut(asDidem, round, AHRI, 9)
+    expect(await outcomeOf(round)).toEqual({ result: 'won', winner: DIDEM })
+
+    const stuck = await dayWith(AHRI)
+    await playOut(asRadek, stuck, AHRI, 15, false)
+    await playOut(asDidem, stuck, AHRI, 14, false)
+    expect((await outcomeOf(stuck)).result).toBe('playing')
+    await guess(asDidem, stuck, (await wrongKeys(AHRI, 15))[14])
+    expect(await outcomeOf(stuck)).toEqual({ result: 'nobody' })
+  })
+
+  test('the 15th wrong guess lets the other phone know', async () => {
+    const round = await dayWith(AHRI)
+    await playOut(asDidem, round, AHRI, 14, false)
+    const before = (await db.query<{ finished_at: string | null }>(`select finished_at from public.game_rounds where id = $1`, [round])).rows[0]
+    expect(before.finished_at).toBeNull()
+    await guess(asDidem, round, (await wrongKeys(AHRI, 15))[14])
+    const after = (await db.query<{ finished_at: string | null }>(`select finished_at from public.game_rounds where id = $1`, [round])).rows[0]
+    expect(after.finished_at).not.toBeNull()
+  })
+})
+
+describe('picking the tiles', () => {
+  const choose = (who: Who, tiles: string[]) =>
+    who(() =>
+      db.query(
+        `insert into public.champ_settings (tiles) values ($1)
+         on conflict (player) do update set tiles = excluded.tiles, updated_at = now()`,
+        [tiles],
+      ),
+    )
+
+  test('each of us picks which tiles we see, and the day brings them along', async () => {
+    await nextDay()
+    expect((await today(asRadek)).tiles).toBeUndefined()
+    const mine = ['positions', 'regions', 'difficulty', 'attack_range', 'move_speed', 'damage', 'gender', 'release_year']
+    await choose(asRadek, mine)
+    expect((await today(asRadek)).tiles).toEqual(mine)
+    expect((await today(asDidem)).tiles).toBeUndefined()
+    await choose(asRadek, ['classes'])
+    expect((await today(asRadek)).tiles).toEqual(['classes'])
+  })
+
+  test("nobody sees or changes someone else's pick, and only real tiles, up to eight", async () => {
+    await choose(asDidem, ['gender'])
+    expect((await asRadek(() => db.query(`select * from public.champ_settings where player = $1`, [DIDEM]))).rows).toHaveLength(0)
+    await asRadek(() => db.query(`update public.champ_settings set tiles = '{positions}' where player = $1`, [DIDEM]))
+    expect((await db.query<{ tiles: string[] }>(`select tiles from public.champ_settings where player = $1`, [DIDEM])).rows[0].tiles).toEqual([
+      'gender',
+    ])
+    await expect(
+      asRadek(() => db.query(`insert into public.champ_settings (player, tiles) values ($1, '{gender}')`, [DIDEM])),
+    ).rejects.toThrow()
+    await expect(choose(asDidem, ['favourite_colour'])).rejects.toThrow()
+    await expect(choose(asDidem, [])).rejects.toThrow()
+    await expect(
+      choose(asDidem, ['positions', 'classes', 'damage', 'species', 'ranges', 'resources', 'gender', 'release_year', 'regions']),
+    ).rejects.toThrow()
+    await expect(asStranger(() => db.query(`select * from public.champ_settings`))).resolves.toMatchObject({ rows: [] })
   })
 })
 
@@ -512,16 +702,41 @@ describe('the dashboard', () => {
 describe('keeping the roster up to date', () => {
   test('a newer Data Dragon version adds new champions, out of the draw until they are filled in', async () => {
     const roster = [
-      { key: '103', id: 'Ahri', name: 'Ahri', title: 'the Nine-Tailed Fox' },
-      { key: '990', id: 'Newcomer', name: 'Newcomer', title: 'the Brand New' },
+      { key: '103', id: 'Ahri', name: 'Ahri', title: 'the Nine-Tailed Fox', difficulty: 6, attack_range: 550, move_speed: 335 },
+      {
+        key: '990',
+        id: 'Newcomer',
+        name: 'Newcomer',
+        title: 'the Brand New',
+        difficulty: 0,
+        attack_range: 500,
+        move_speed: 330,
+        // The ones that give the name or title away are left out.
+        abilities: ['Fresh Start', 'Newcomer Rush', 'Brandish', 'Quick Wit'],
+        ultimate: 'Brand New Day',
+      },
     ]
     const r = await rpc<{ version: string; added: number }>(asDidem, 'public.champ_roster_sync($1, $2::jsonb)', [
       '15.24.1',
       JSON.stringify(roster),
     ])
     expect(r).toEqual({ version: '15.24.1', added: 1 })
-    const fresh = await db.query<{ ready: boolean; title: string }>(`select ready, title from public.champions where key = 990`)
-    expect(fresh.rows[0]).toEqual({ ready: false, title: 'the Brand New' })
+    const fresh = await db.query(
+      `select ready, title, abilities, ultimate, difficulty, attack_range, move_speed from public.champions where key = 990`,
+    )
+    expect(fresh.rows[0]).toEqual({
+      ready: false,
+      title: 'the Brand New',
+      abilities: ['Fresh Start', 'Quick Wit'],
+      ultimate: null,
+      difficulty: null,
+      attack_range: 500,
+      move_speed: 330,
+    })
+    // Riot's numbers are kept up to date for champions we have.
+    const ahri = await db.query(`select difficulty, attack_range, move_speed from public.champions where key = $1`, [AHRI])
+    expect(ahri.rows[0]).toEqual({ difficulty: 6, attack_range: 550, move_speed: 335 })
+    await db.query(`update public.champions set difficulty = 5, move_speed = 330 where key = $1`, [AHRI])
     expect((await today(asRadek)).dd_version).toBe('15.24.1')
 
     // Not in the draw, and not guessable yet.
@@ -570,6 +785,10 @@ describe('keeping the roster up to date', () => {
       gender: 'Female',
       release_year: 2026,
       lore: ['A fresh face with a lot to prove.', 'Arrived this year.', 'Nobody knows much yet.'],
+      regions: ['Ionia'],
+      abilities: ['Fresh Start', 'Quick Wit'],
+      ultimate: 'Big Finish',
+      difficulty: 4,
       ready: true,
     }
     await expect(rpc(asDidem, 'public.champ_save($1, $2::jsonb)', [990, JSON.stringify(traits)])).rejects.toThrow(/Only the admin/)
@@ -578,11 +797,20 @@ describe('keeping the roster up to date', () => {
     ).rejects.toThrow(/champions_ready_means_complete/)
     await expect(
       rpc(asRadek, 'public.champ_save($1, $2::jsonb)', [990, JSON.stringify({ ...traits, lore: ['Newcomer did it.'] })]),
-    ).rejects.toThrow(/names the champion/)
+    ).rejects.toThrow(/gives the name or title away/)
     // A word from the title ("the Brand New") gives it away too.
     await expect(
       rpc(asRadek, 'public.champ_save($1, $2::jsonb)', [990, JSON.stringify({ ...traits, lore: ['A brand new mage.'] })]),
-    ).rejects.toThrow(/repeats the title/)
+    ).rejects.toThrow(/gives the name or title away/)
+    await expect(
+      rpc(asRadek, 'public.champ_save($1, $2::jsonb)', [990, JSON.stringify({ ...traits, ultimate: 'Brand New Day' })]),
+    ).rejects.toThrow(/ability gives the name or title away/)
+    await expect(
+      rpc(asRadek, 'public.champ_save($1, $2::jsonb)', [990, JSON.stringify({ ...traits, abilities: [] })]),
+    ).rejects.toThrow(/champions_ready_means_complete/)
+    await expect(
+      rpc(asRadek, 'public.champ_save($1, $2::jsonb)', [990, JSON.stringify({ ...traits, difficulty: 11 })]),
+    ).rejects.toThrow(/champions_more_known_values/)
     await expect(
       rpc(asRadek, 'public.champ_save($1, $2::jsonb)', [990, JSON.stringify({ ...traits, damage: 'Magic' })]),
     ).rejects.toThrow(/champions_damage_known/)
@@ -593,7 +821,7 @@ describe('keeping the roster up to date', () => {
       990,
       JSON.stringify(traits),
     ])
-    expect(saved.ready).toBe(true)
+    expect(saved).toMatchObject({ ready: true, regions: ['Ionia'], abilities: ['Fresh Start', 'Quick Wit'], ultimate: 'Big Finish', difficulty: 4 })
 
     // Changing one thing leaves the rest alone.
     const tweaked = await rpc<{ damage: string; classes: string[] }>(asRadek, 'public.champ_save($1, $2::jsonb)', [
@@ -615,6 +843,6 @@ describe('starting over', () => {
     await rpc(asRadek, `public.games_reset('champ')`)
     expect((await db.query(`select 1 from public.game_rounds where game = 'champ'`)).rows).toHaveLength(0)
     expect((await db.query(`select 1 from public.champ_plays`)).rows).toHaveLength(0)
-    expect((await db.query(`select 1 from public.champions`)).rows.length).toBe(171)
+    expect((await db.query(`select 1 from public.champions`)).rows.length).toBe(ROSTER)
   })
 })

@@ -1,19 +1,26 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { HatchingChick } from '../../components/HatchingChick'
 import {
+  DEFAULT_TILES,
   HINTS,
+  MAX_GUESSES,
   RIOT_NOTICE,
+  TRAITS,
+  TRAIT_ABOUT,
+  TRAIT_NAMES,
   champMoment,
   duration,
   firstRosterCheck,
   hintOpenedBy,
   newerVersion,
   searchChampions,
+  tileChoice,
   type ChampGuess,
   type ChampGuessResult,
   type ChampToday,
   type Champion,
   type HintKey,
+  type Trait,
 } from '../../lib/champ'
 import { SendError } from '../../lib/live-list'
 import { useReady } from '../../lib/nest-context'
@@ -37,6 +44,8 @@ export function DailyChamp({ go }: { go: (to: Route) => void }) {
   // The hint that the last guess just opened, so it can make a fuss.
   const [newHint, setNewHint] = useState<HintKey | null>(null)
   const [version, setVersion] = useState(0)
+  // The tiles I just picked, until the day comes back with them.
+  const [picked, setPicked] = useState<Trait[] | null>(null)
   const toast = useToast()
 
   useEffect(() => {
@@ -92,6 +101,16 @@ export function DailyChamp({ go }: { go: (to: Route) => void }) {
         if (!newerVersion(latest, ddVersion)) return
         const list = await api.ddragonRoster(latest)
         if (!list.length) return
+        // A champion we don't have yet brings their ability names along, from
+        // their own file (there are only ever a few new ones).
+        const known = new Set((await api.champions()).map((c) => String(c.key)))
+        for (const entry of list.filter((c) => !known.has(c.key)).slice(0, 10)) {
+          try {
+            Object.assign(entry, await api.ddragonAbilities(latest, entry.id))
+          } catch {
+            // The admin can fill them in.
+          }
+        }
         await api.champRosterSync(latest, list)
         setVersion((v) => v + 1)
       } catch {
@@ -122,10 +141,25 @@ export function DailyChamp({ go }: { go: (to: Route) => void }) {
   const round = today.round_id
   const mineSide = today.me
   const solved = mineSide?.solved ?? false
+  const out = !solved && (mineSide?.out ?? false)
+  const done = solved || out
   const mine = guesses.filter((g) => g.player === me)
   const theirs = guesses.filter((g) => g.player !== me)
   const myCount = mineSide?.guesses ?? mine.length
+  const most = today.max_guesses ?? MAX_GUESSES
   const moment = champMoment(today, me, names)
+  const tiles = picked ?? tileChoice(today.tiles)
+
+  const pickTiles = async (next: Trait[]) => {
+    const before = tiles
+    setPicked(next)
+    try {
+      await api.setChampTiles(next)
+    } catch {
+      setPicked(before)
+      toast("Your tiles didn't save. Try again in a moment.")
+    }
+  }
 
   const onResult = (result: ChampGuessResult) => {
     setFreshId(result.guess_id)
@@ -135,7 +169,8 @@ export function DailyChamp({ go }: { go: (to: Route) => void }) {
         : [...all, { id: result.guess_id, player: me, correct: result.correct, result: result.result, created_at: new Date().toISOString() }],
     )
     if (result.correct) setHatching(true)
-    const opened = result.correct ? undefined : hintOpenedBy(result.guesses)
+    if (result.out && result.champion) toast(`That was your last guess. Today's champion was ${result.champion.name}.`)
+    const opened = result.correct || result.out ? undefined : hintOpenedBy(result.guesses)
     if (opened) {
       setNewHint(opened.key)
       toast(`A new hint is ready: ${opened.name}. Tap it to see.`)
@@ -145,7 +180,7 @@ export function DailyChamp({ go }: { go: (to: Route) => void }) {
 
   return (
     <GamePage title="Daily Champ" lead={moment.line} back={back} className="champ">
-      {!solved && (
+      {!done && (
         <>
           <ChampSearch
             round={round}
@@ -155,10 +190,12 @@ export function DailyChamp({ go }: { go: (to: Route) => void }) {
             onResult={onResult}
             onStale={async () => setVersion((v) => v + 1)}
           />
+          <GuessesLeft used={myCount} most={most} />
           <HintRow
             round={round}
             guesses={myCount}
             opened={today.hints ?? {}}
+            names={today.hint_names ?? {}}
             fresh={newHint}
             onOpened={() => {
               setNewHint(null)
@@ -166,6 +203,18 @@ export function DailyChamp({ go }: { go: (to: Route) => void }) {
             }}
           />
         </>
+      )}
+
+      {out && today.champion && (
+        <section className="panel champ-found champ-found--out" aria-label="Today's champion">
+          <Portrait version={today.dd_version} ddId={today.champion.dd_id} name={today.champion.name} size={84} />
+          <div>
+            <span className="panel__label">Out of guesses. It was</span>
+            <strong>{today.champion.name}</strong>
+            <small>{today.champion.title}</small>
+            <span>A new champion tomorrow!</span>
+          </div>
+        </section>
       )}
 
       {solved && today.champion && (
@@ -182,7 +231,7 @@ export function DailyChamp({ go }: { go: (to: Route) => void }) {
         </section>
       )}
 
-      {solved && (
+      {done && (
         <DuelCard
           title="Today"
           outcome={today.outcome}
@@ -193,15 +242,17 @@ export function DailyChamp({ go }: { go: (to: Route) => void }) {
         />
       )}
 
+      <TilePicker tiles={tiles} onPick={(next) => void pickTiles(next)} />
+
       {mine.length > 0 && (
         <ol className="champ-guesses" aria-label="Your guesses" reversed>
           {[...mine].reverse().map((g) => (
-            <GuessCard key={g.id} shown={g.result} version={today.dd_version} fresh={g.id === freshId} />
+            <GuessCard key={g.id} shown={g.result} version={today.dd_version} fresh={g.id === freshId} tiles={tiles} />
           ))}
         </ol>
       )}
 
-      {solved && theirs.length > 0 && <TheirGuesses guesses={theirs} names={names} version={today.dd_version} />}
+      {done && theirs.length > 0 && <TheirGuesses guesses={theirs} names={names} version={today.dd_version} tiles={tiles} />}
 
       {today.yesterday && (
         <DuelCard
@@ -295,10 +346,7 @@ function ChampSearch({
             <li key={c.key}>
               <button type="button" className="squish" disabled={busy} onClick={() => void send(c)}>
                 <Portrait version={version} ddId={c.dd_id} name={c.name} size={36} />
-                <span>
-                  <strong>{c.name}</strong>
-                  <small>{c.title}</small>
-                </span>
+                <strong>{c.name}</strong>
               </button>
             </li>
           ))}
@@ -313,12 +361,15 @@ function HintRow({
   round,
   guesses,
   opened,
+  names,
   fresh,
   onOpened,
 }: {
   round: string
   guesses: number
   opened: Partial<Record<HintKey, string>>
+  /** A hint that's called something else today ("Another ability"). */
+  names: Partial<Record<HintKey, string>>
   /** The hint that has just become ready. */
   fresh: HintKey | null
   onOpened: () => void
@@ -342,7 +393,7 @@ function HintRow({
           <li key={h.key} className={text ? 'champ-hint champ-hint--open' : 'champ-hint'}>
             {text ? (
               <>
-                <small>{h.name}</small>
+                <small>{names[h.key] ?? h.name}</small>
                 <span>{text}</span>
               </>
             ) : left > 0 ? (
@@ -377,7 +428,17 @@ function HintRow({
   )
 }
 
-function TheirGuesses({ guesses, names, version }: { guesses: ChampGuess[]; names: Record<string, string>; version?: string }) {
+function TheirGuesses({
+  guesses,
+  names,
+  version,
+  tiles,
+}: {
+  guesses: ChampGuess[]
+  names: Record<string, string>
+  version?: string
+  tiles: readonly Trait[]
+}) {
   const [open, setOpen] = useState(false)
   const who = names[guesses[0].player] ?? 'Their'
   return (
@@ -388,10 +449,128 @@ function TheirGuesses({ guesses, names, version }: { guesses: ChampGuess[]; name
       {open && (
         <ol className="champ-guesses" aria-label={`${who}'s guesses`}>
           {guesses.map((g) => (
-            <GuessCard key={g.id} shown={g.result} version={version} />
+            <GuessCard key={g.id} shown={g.result} version={version} tiles={tiles} />
           ))}
         </ol>
       )}
+    </section>
+  )
+}
+
+/** "12 of 15 guesses left", louder near the end. */
+function GuessesLeft({ used, most }: { used: number; most: number }) {
+  const left = Math.max(0, most - used)
+  return (
+    <p className={`champ-left ${left <= 3 ? 'champ-left--low' : ''}`} aria-live="polite">
+      {used === 0 ? `${most} guesses today` : left === 1 ? 'Last guess!' : `${left} of ${most} guesses left`}
+    </p>
+  )
+}
+
+/**
+ * Which eight tiles each guess shows. Tap one you see, then one to put in
+ * its place (or another you see, to swap them round). Saved for you only.
+ */
+function TilePicker({ tiles, onPick }: { tiles: readonly Trait[]; onPick: (next: Trait[]) => void }) {
+  const [open, setOpen] = useState(false)
+  const [chosen, setChosen] = useState<{ slot: number } | { spare: Trait } | null>(null)
+  const spares = TRAITS.filter((t) => !tiles.includes(t))
+  const usual = tiles.length === DEFAULT_TILES.length && tiles.every((t, i) => t === DEFAULT_TILES[i])
+
+  const put = (slot: number, trait: Trait) => {
+    const next = [...tiles]
+    const from = next.indexOf(trait)
+    if (from >= 0) next[from] = next[slot]
+    next[slot] = trait
+    setChosen(null)
+    onPick(next)
+  }
+  const tapSlot = (i: number) => {
+    if (!chosen) return setChosen({ slot: i })
+    if ('slot' in chosen) return chosen.slot === i ? setChosen(null) : put(i, tiles[chosen.slot])
+    put(i, chosen.spare)
+  }
+  const tapSpare = (t: Trait) => {
+    if (chosen && 'slot' in chosen) return put(chosen.slot, t)
+    setChosen(chosen && 'spare' in chosen && chosen.spare === t ? null : { spare: t })
+  }
+
+  if (!open) {
+    return (
+      <button type="button" className="button button--soft squish champ-picker__open" onClick={() => setOpen(true)}>
+        Pick your tiles
+      </button>
+    )
+  }
+  const hint = !chosen
+    ? 'Tap a tile you see, then one to swap it for.'
+    : 'slot' in chosen
+      ? `Now tap what goes where ${TRAIT_NAMES[tiles[chosen.slot]]} is.`
+      : `Now tap the tile ${TRAIT_NAMES[chosen.spare]} should replace.`
+  return (
+    <section className="panel champ-picker" aria-label="Pick your tiles">
+      <div className="champ-picker__head">
+        <span className="panel__label">Your tiles</span>
+        <p>{hint}</p>
+      </div>
+      <ul className="champ-picker__tiles" aria-label="Tiles you see">
+        {tiles.map((t, i) => (
+          <li key={t}>
+            <button
+              type="button"
+              className={`squish champ-picker__tile ${chosen && 'slot' in chosen && chosen.slot === i ? 'champ-picker__tile--chosen' : ''}`}
+              aria-pressed={!!chosen && 'slot' in chosen && chosen.slot === i}
+              onClick={() => tapSlot(i)}
+            >
+              {TRAIT_NAMES[t]}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {spares.length > 0 && (
+        <>
+          <span className="panel__label">More tiles</span>
+          <ul className="champ-picker__spares" aria-label="More tiles">
+            {spares.map((t) => (
+              <li key={t}>
+                <button
+                  type="button"
+                  className={`squish champ-picker__spare ${chosen && 'spare' in chosen && chosen.spare === t ? 'champ-picker__tile--chosen' : ''}`}
+                  aria-pressed={!!chosen && 'spare' in chosen && chosen.spare === t}
+                  onClick={() => tapSpare(t)}
+                >
+                  <strong>{TRAIT_NAMES[t]}</strong>
+                  <small>{TRAIT_ABOUT[t]}</small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <div className="champ-picker__actions">
+        {!usual && (
+          <button
+            type="button"
+            className="button button--soft squish"
+            onClick={() => {
+              setChosen(null)
+              onPick([...DEFAULT_TILES])
+            }}
+          >
+            Back to the usual
+          </button>
+        )}
+        <button
+          type="button"
+          className="button squish"
+          onClick={() => {
+            setChosen(null)
+            setOpen(false)
+          }}
+        >
+          Done
+        </button>
+      </div>
     </section>
   )
 }

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, test } from 'vitest'
 import App from '../../App'
-import { forgetRosterCheck, type ChampStats } from '../../lib/champ'
+import { forgetRosterCheck, type ChampGuess, type ChampStats, type Champion } from '../../lib/champ'
 import { DIDEM, FAKE_CHAMPIONS, fakeApi, fakeTiles, RADEK } from '../../test/fakeApi'
 
 function open(hash: string, opts: Parameters<typeof fakeApi>[0] = {}) {
@@ -17,6 +17,16 @@ const pickChampion = async (typed: string, name: RegExp) => {
 }
 
 beforeEach(() => forgetRosterCheck())
+
+/** Wrong guesses already made today, at Ahri, for a screen that starts mid-game. */
+function wrongGuesses(n: number): ChampGuess[] {
+  const ahri = FAKE_CHAMPIONS.find((c) => c.key === 103)!
+  const others = FAKE_CHAMPIONS.filter((c) => c.key !== 103 && c.ready)
+  return Array.from({ length: n }, (_, i) => {
+    const c = others[i % others.length]
+    return { id: `g${i}`, player: RADEK.id, correct: false, created_at: '', result: { key: c.key + i * 1000, dd_id: c.dd_id, name: c.name, tiles: fakeTiles(c, ahri) } }
+  })
+}
 
 describe('Daily Champ', () => {
   test('the games list shows it with what’s waiting', async () => {
@@ -82,18 +92,61 @@ describe('Daily Champ', () => {
     expect(ids[0]).toBe(ids[1])
   })
 
-  test('hints open after 5, 10 and 15 guesses, and say what they are', async () => {
+  test('hints open after 4, 8 and 10 guesses, and say what they are', async () => {
     const fake = open('#/m/games/champ', {
-      champ: { me: { player: RADEK.id, started: true, solved: false, guesses: 6 } },
+      champ: { me: { player: RADEK.id, started: true, solved: false, guesses: 5 } },
     })
     const hints = await screen.findByRole('list', { name: 'Hints' })
-    expect(hints).toHaveTextContent('in 4 more guesses')
-    expect(hints).toHaveTextContent('in 9 more guesses')
+    expect(hints).toHaveTextContent('An abilityin 3 more guesses')
+    expect(hints).toHaveTextContent('The ultimatein 5 more guesses')
+    expect(hints).not.toHaveTextContent('Title')
     // A hint that's ready glows until it's opened.
-    expect(within(hints).getByRole('button', { name: /Title/ })).toHaveClass('champ-hint__ready')
-    fireEvent.click(within(hints).getByRole('button', { name: /Title/ }))
-    await waitFor(() => expect(screen.getByRole('list', { name: 'Hints' })).toHaveTextContent('the Nine-Tailed Fox'))
-    expect(fake.api.champHint).toHaveBeenCalledWith('champ-1', 'title')
+    expect(within(hints).getByRole('button', { name: /A lore fact/ })).toHaveClass('champ-hint__ready')
+    fireEvent.click(within(hints).getByRole('button', { name: /A lore fact/ }))
+    await waitFor(() => expect(screen.getByRole('list', { name: 'Hints' })).toHaveTextContent('Can draw out and feed on the memories of others.'))
+    expect(fake.api.champHint).toHaveBeenCalledWith('champ-1', 'lore')
+  })
+
+  test('a hint that stands in for a giveaway ultimate says what it is', async () => {
+    open('#/m/games/champ', {
+      champ: {
+        me: { player: RADEK.id, started: true, solved: false, guesses: 11, hints: ['ultimate'] },
+        hints: { ultimate: 'Judgment' },
+        hint_names: { ultimate: 'Another ability' },
+      },
+    })
+    const hints = await screen.findByRole('list', { name: 'Hints' })
+    expect(hints).toHaveTextContent('Another abilityJudgment')
+  })
+
+  test('the suggestions show names only, so a title hint can’t be looked up', async () => {
+    open('#/m/games/champ')
+    fireEvent.change(await screen.findByLabelText('Guess a champion'), { target: { value: 'a' } })
+    const list = await screen.findByRole('list', { name: 'Champions' })
+    expect(list).toHaveTextContent('Ahri')
+    expect(list).not.toHaveTextContent('Nine-Tailed Fox')
+  })
+
+  test('the count of guesses left, and out after the 15th: the champion is shown', async () => {
+    const fake = open('#/m/games/champ', {
+      champAnswer: 103,
+      champ: { me: { player: RADEK.id, started: true, solved: false, guesses: 14 } },
+      champGuesses: wrongGuesses(14),
+    })
+    expect(await screen.findByText('Last guess!')).toBeInTheDocument()
+    await pickChampion('lu', /Lux/)
+    expect(await screen.findByText("That was your last guess. Today's champion was Ahri.")).toBeInTheDocument()
+    const reveal = await screen.findByRole('region', { name: "Today's champion" })
+    expect(reveal).toHaveTextContent('Out of guesses. It was')
+    expect(reveal).toHaveTextContent('Ahri')
+    expect(screen.queryByLabelText('Guess a champion')).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Today' })).toHaveTextContent('ran out of guesses (15)')
+    expect(fake.api.champGuess).toHaveBeenCalledTimes(1)
+  })
+
+  test('the count starts at 15', async () => {
+    open('#/m/games/champ')
+    expect(await screen.findByText('15 guesses today')).toBeInTheDocument()
   })
 
   test('the guess that opens a hint says so, and the hint pops in', async () => {
@@ -105,14 +158,14 @@ describe('Daily Champ', () => {
     })
     open('#/m/games/champ', {
       champAnswer: 103,
-      champ: { me: { player: RADEK.id, started: true, solved: false, guesses: 4 } },
-      champGuesses: earlier,
+      champ: { me: { player: RADEK.id, started: true, solved: false, guesses: 3 } },
+      champGuesses: earlier.slice(0, 3),
     })
     const hints = await screen.findByRole('list', { name: 'Hints' })
-    expect(within(hints).queryByRole('button', { name: /Title/ })).not.toBeInTheDocument()
+    expect(within(hints).queryByRole('button', { name: /A lore fact/ })).not.toBeInTheDocument()
     await pickChampion('kai', /Kai'Sa/)
-    expect(await screen.findByText('A new hint is ready: Title. Tap it to see.')).toBeInTheDocument()
-    const ready = await within(screen.getByRole('list', { name: 'Hints' })).findByRole('button', { name: /Title/ })
+    expect(await screen.findByText('A new hint is ready: A lore fact. Tap it to see.')).toBeInTheDocument()
+    const ready = await within(screen.getByRole('list', { name: 'Hints' })).findByRole('button', { name: /A lore fact/ })
     expect(ready).toHaveClass('champ-hint__ready--new')
   })
 
@@ -168,10 +221,108 @@ describe('Daily Champ', () => {
     expect(fake.champ.synced[0].roster.find((r) => r.id === 'Ahri')).toMatchObject({ key: '103' })
   })
 
+  test('a champion Riot has and we don’t comes with their ability names', async () => {
+    const locke: Champion = {
+      ...FAKE_CHAMPIONS[0],
+      key: 805,
+      dd_id: 'Locke',
+      name: 'Locke',
+      title: 'the Ashen Exorcist',
+      abilities: ['Silver Stake', 'Ritual Nails'],
+      ultimate: 'Purgatory',
+      ready: false,
+    }
+    const fake = open('#/m/games/champ', { ddVersion: '16.24.1', riotOnly: [locke] })
+    await waitFor(() => expect(fake.api.champRosterSync).toHaveBeenCalledTimes(1))
+    expect(fake.api.ddragonAbilities).toHaveBeenCalledTimes(1)
+    expect(fake.api.ddragonAbilities).toHaveBeenCalledWith('16.24.1', 'Locke')
+    expect(fake.champ.synced[0].roster.find((r) => r.id === 'Locke')).toMatchObject({
+      key: '805',
+      abilities: ['Silver Stake', 'Ritual Nails'],
+      ultimate: 'Purgatory',
+    })
+    expect(fake.champ.synced[0].roster.find((r) => r.id === 'Ahri')?.abilities).toBeUndefined()
+  })
+
   test('the same Data Dragon version sends nothing', async () => {
     const fake = open('#/m/games/champ', { ddVersion: '15.24.1' })
     await waitFor(() => expect(fake.api.ddragonVersion).toHaveBeenCalled())
     expect(fake.api.ddragonRoster).not.toHaveBeenCalled()
+  })
+})
+
+describe('picking the tiles', () => {
+  test('swap a tile you see for another, and the guesses show it', async () => {
+    const fake = open('#/m/games/champ', { champAnswer: 103 })
+    await pickChampion('ze', /Zed/)
+    const card = await screen.findByRole('list', { name: "Zed's clues" })
+    expect(within(card).getAllByRole('listitem')).toHaveLength(8)
+    expect(within(card).queryByText('Region')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pick your tiles' }))
+    const picker = screen.getByRole('region', { name: 'Pick your tiles' })
+    fireEvent.click(within(picker).getByRole('button', { name: 'Gender' }))
+    expect(picker).toHaveTextContent('Now tap what goes where Gender is.')
+    fireEvent.click(within(picker).getByRole('button', { name: /Region/ }))
+    await waitFor(() => expect(fake.api.setChampTiles).toHaveBeenCalledTimes(1))
+    expect(fake.api.setChampTiles).toHaveBeenCalledWith([
+      'positions',
+      'classes',
+      'damage',
+      'species',
+      'ranges',
+      'resources',
+      'regions',
+      'release_year',
+    ])
+    const after = screen.getByRole('list', { name: "Zed's clues" })
+    expect(within(after).getByLabelText('Region: Ionia, the same')).toHaveClass('tile--exact')
+    expect(within(after).queryByText('Gender')).not.toBeInTheDocument()
+    // Gender is a spare now.
+    expect(within(within(picker).getByRole('list', { name: 'More tiles' })).getByRole('button', { name: /Gender/ })).toBeInTheDocument()
+  })
+
+  test('a spare first, then the tile it replaces; numbers get an arrow; back to the usual', async () => {
+    const fake = open('#/m/games/champ', { champAnswer: 103 })
+    await pickChampion('ze', /Zed/)
+    fireEvent.click(await screen.findByRole('button', { name: 'Pick your tiles' }))
+    const picker = screen.getByRole('region', { name: 'Pick your tiles' })
+    fireEvent.click(within(picker).getByRole('button', { name: /Attack range/ }))
+    fireEvent.click(within(within(picker).getByRole('list', { name: 'Tiles you see' })).getByRole('button', { name: 'Position' }))
+    await waitFor(() => expect(fake.api.setChampTiles).toHaveBeenCalledTimes(1))
+    expect(fake.api.setChampTiles.mock.calls[0][0][0]).toBe('attack_range')
+    const card = screen.getByRole('list', { name: "Zed's clues" })
+    expect(within(card).getByLabelText('Attack range: 125, not it, the answer is higher')).toHaveTextContent('125 ↑')
+
+    fireEvent.click(within(picker).getByRole('button', { name: 'Back to the usual' }))
+    await waitFor(() => expect(fake.api.setChampTiles).toHaveBeenCalledTimes(2))
+    expect(fake.api.setChampTiles.mock.calls[1][0][0]).toBe('positions')
+    fireEvent.click(within(picker).getByRole('button', { name: 'Done' }))
+    expect(screen.queryByRole('region', { name: 'Pick your tiles' })).not.toBeInTheDocument()
+  })
+
+  test('a saved pick comes with the day, and older guesses show a blank for a new tile', async () => {
+    open('#/m/games/champ', {
+      champ: {
+        me: { player: RADEK.id, started: true, solved: false, guesses: 1 },
+        tiles: ['move_speed', 'positions'],
+      },
+      champGuesses: [
+        {
+          id: 'old',
+          player: RADEK.id,
+          correct: false,
+          created_at: '',
+          result: { key: 238, dd_id: 'Zed', name: 'Zed', tiles: [{ trait: 'positions', value: ['Mid'], match: 'partial' }] },
+        },
+      ],
+    })
+    const card = await screen.findByRole('list', { name: "Zed's clues" })
+    const tiles = within(card).getAllByRole('listitem')
+    expect(tiles).toHaveLength(2)
+    expect(tiles[0]).toHaveAccessibleName('Move speed: not on this guess')
+    expect(tiles[0]).toHaveClass('tile--missing')
+    expect(tiles[1]).toHaveAccessibleName('Position: Mid, some in common')
   })
 })
 
@@ -211,6 +362,7 @@ describe('champions in Run the nest', () => {
       ['Position', 'Mid'],
       ['Class', 'Mage'],
       ['Damage type', 'AP'],
+      ['Region', 'Ionia'],
       ['Species', 'Human'],
       ['Range', 'Ranged'],
       ['Resource', 'Mana'],
@@ -220,6 +372,9 @@ describe('champions in Run the nest', () => {
     }
     fireEvent.change(within(sheet).getByLabelText('First released (year)'), { target: { value: '2026' } })
     fireEvent.change(within(sheet).getByLabelText('Lore fact 1 (without the name)'), { target: { value: 'A fresh face with a lot to prove.' } })
+    fireEvent.change(within(sheet).getByLabelText('Ability 1'), { target: { value: 'Fresh Start' } })
+    fireEvent.change(within(sheet).getByLabelText(/Ultimate/), { target: { value: 'Big Finish' } })
+    fireEvent.change(within(sheet).getByLabelText(/Difficulty/), { target: { value: '4' } })
     fireEvent.click(within(sheet).getByRole('switch', { name: 'In the daily draw' }))
     fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(fake.champ.saved).toHaveLength(1))
@@ -229,13 +384,19 @@ describe('champions in Run the nest', () => {
         title: 'the Brand New',
         positions: ['Mid'],
         classes: ['Mage'],
+        regions: ['Ionia'],
         damage: 'AP',
         species: ['Human'],
         ranges: ['Ranged'],
         resources: ['Mana'],
         gender: 'Female',
         release_year: 2026,
+        difficulty: 4,
+        attack_range: null,
+        move_speed: null,
         lore: ['A fresh face with a lot to prove.'],
+        abilities: ['Fresh Start'],
+        ultimate: 'Big Finish',
         ready: true,
       },
     })

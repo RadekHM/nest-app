@@ -21,6 +21,7 @@ import type {
   RosterEntry,
   Tile,
 } from '../lib/champ'
+import { MAX_GUESSES } from '../lib/champ'
 import type { NotifyLevel, PushDevice } from '../lib/push'
 import {
   MAX_WRONG,
@@ -114,6 +115,8 @@ interface Options {
   champStats?: ChampStats
   /** The newest Data Dragon version the fake Riot server reports. */
   ddVersion?: string
+  /** Champions only Riot has so far. */
+  riotOnly?: Champion[]
 }
 
 const champion = (key: number, dd_id: string, name: string, title: string, t: Partial<Champion>): Champion => ({
@@ -129,7 +132,13 @@ const champion = (key: number, dd_id: string, name: string, title: string, t: Pa
   resources: [],
   gender: null,
   release_year: null,
+  regions: [],
+  difficulty: null,
+  attack_range: null,
+  move_speed: null,
   lore: [],
+  abilities: [],
+  ultimate: null,
   ready: true,
   ...t,
 })
@@ -140,26 +149,33 @@ export const FAKE_CHAMPIONS: Champion[] = [
     positions: ['Mid'], classes: ['Mage', 'Assassin'], damage: 'AP', species: ['Vastaya'], ranges: ['Ranged'],
     resources: ['Mana'], gender: 'Female', release_year: 2011,
     lore: ['Can draw out and feed on the memories of others.', 'A fox-like vastaya.', 'Charms with a kiss.'],
+    regions: ['Ionia'], difficulty: 5, attack_range: 550, move_speed: 330,
+    abilities: ['Essence Theft', 'Orb of Deception', 'Fox-Fire', 'Charm'], ultimate: 'Spirit Rush',
   }),
   champion(238, 'Zed', 'Zed', 'the Master of Shadows', {
     positions: ['Mid', 'Jungle'], classes: ['Assassin'], damage: 'AD', species: ['Human'], ranges: ['Melee'],
     resources: ['Energy'], gender: 'Male', release_year: 2012, lore: ['Creates shadow clones of himself.'],
+    regions: ['Ionia'], difficulty: 7, attack_range: 125, move_speed: 345, abilities: ['Razor Shuriken'], ultimate: 'Death Mark',
   }),
   champion(99, 'Lux', 'Lux', 'the Lady of Luminosity', {
     positions: ['Mid', 'Support'], classes: ['Mage', 'Support'], damage: 'AP', species: ['Human'], ranges: ['Ranged'],
     resources: ['Mana'], gender: 'Female', release_year: 2010, lore: ['Can control light.'],
+    regions: ['Demacia'], difficulty: 5, attack_range: 550, move_speed: 330, abilities: ['Light Binding'], ultimate: 'Final Spark',
   }),
   champion(86, 'Garen', 'Garen', 'The Might of Demacia', {
     positions: ['Top'], classes: ['Fighter', 'Tank'], damage: 'AD', species: ['Human'], ranges: ['Melee'],
     resources: ['None'], gender: 'Male', release_year: 2010, lore: ['Spins with his sword.'],
+    regions: ['Demacia'], difficulty: 5, attack_range: 175, move_speed: 340, abilities: ['Courage', 'Judgment'],
   }),
   champion(145, 'Kaisa', "Kai'Sa", 'Daughter of the Void', {
     positions: ['ADC'], classes: ['Marksman', 'Assassin'], damage: 'Mixed', species: ['Human'], ranges: ['Ranged'],
     resources: ['Mana'], gender: 'Female', release_year: 2018, lore: ['Grew up in the Void.'],
+    regions: ['Void'], difficulty: 6, attack_range: 525, move_speed: 335, abilities: ['Icathian Rain'], ultimate: 'Killer Instinct',
   }),
   champion(222, 'Jinx', 'Jinx', 'the Loose Cannon', {
     positions: ['ADC'], classes: ['Marksman'], damage: 'AD', species: ['Human'], ranges: ['Ranged'],
     resources: ['Mana'], gender: 'Female', release_year: 2013, lore: ['A manic criminal from Zaun.'],
+    regions: ['Zaun'], difficulty: 6, attack_range: 525, move_speed: 325, abilities: ['Zap!'], ultimate: 'Super Mega Death Rocket!',
   }),
   champion(990, 'Newcomer', 'Newcomer', 'the Brand New', { ready: false }),
 ]
@@ -171,7 +187,7 @@ function fakeMatch(a: string[], b: string[]): Match {
 
 /** The tiles, worked out the way the database does. */
 export function fakeTiles(g: Champion, a: Champion): Tile[] {
-  const list = (trait: 'positions' | 'classes' | 'species' | 'ranges' | 'resources'): Tile => ({
+  const list = (trait: 'positions' | 'classes' | 'species' | 'ranges' | 'resources' | 'regions'): Tile => ({
     trait,
     value: g[trait],
     match: fakeMatch(g[trait], a[trait]),
@@ -180,6 +196,16 @@ export function fakeTiles(g: Champion, a: Champion): Tile[] {
   const damage: Match = g.damage === a.damage ? 'exact' : mixed(g.damage, a.damage) || mixed(a.damage, g.damage) ? 'partial' : 'none'
   const year = g.release_year ?? 0
   const answerYear = a.release_year ?? 0
+  const number = (trait: 'difficulty' | 'attack_range' | 'move_speed'): Tile => {
+    const x = g[trait] ?? 0
+    const y = a[trait] ?? 0
+    return {
+      trait,
+      value: g[trait],
+      match: x === y ? 'exact' : 'none',
+      ...(y > x ? { arrow: 'higher' as const } : y < x ? { arrow: 'lower' as const } : {}),
+    }
+  }
   return [
     list('positions'),
     list('classes'),
@@ -194,6 +220,10 @@ export function fakeTiles(g: Champion, a: Champion): Tile[] {
       match: year === answerYear ? 'exact' : 'none',
       ...(answerYear > year ? { arrow: 'later' as const } : answerYear < year ? { arrow: 'earlier' as const } : {}),
     },
+    list('regions'),
+    number('difficulty'),
+    number('attack_range'),
+    number('move_speed'),
   ]
 }
 
@@ -370,6 +400,9 @@ export function fakeApi(opts: Options = {}) {
     periods: [] as ChampPeriod[],
     ddVersion: opts.ddVersion ?? '15.24.1',
     synced: [] as { version: string; roster: RosterEntry[] }[],
+    /** Champions Riot has and we don't yet. */
+    riotOnly: (opts.riotOnly ?? []).map((c) => ({ ...c })),
+    tiles: opts.champ?.tiles ? [...opts.champ.tiles] : (null as string[] | null),
     saved: [] as { key: number; traits: ChampTraits }[],
     offline: false,
   }
@@ -646,13 +679,16 @@ export function fakeApi(opts: Options = {}) {
           result: { key: g.key, dd_id: g.dd_id, name: g.name, tiles: fakeTiles(g, a) },
           created_at: new Date().toISOString(),
         }
+        if (champ.today.me?.solved) throw new SendError("You've already found today's champion", false)
+        if ((champ.today.me?.guesses ?? 0) >= MAX_GUESSES) throw new SendError('That was your last guess for today', false)
         champ.guesses.push(earlier)
         const mine = champ.guesses.filter((x) => x.player === me.id)
         const solved = mine.some((x) => x.correct)
+        const out = !solved && mine.length >= MAX_GUESSES
         champ.today = {
           ...champ.today,
-          me: { ...champ.today.me!, started: true, solved, guesses: mine.length, ...(solved ? { seconds: 75 } : {}) },
-          ...(solved ? { champion: { key: a.key, dd_id: a.dd_id, name: a.name, title: a.title } } : {}),
+          me: { ...champ.today.me!, started: true, solved, guesses: mine.length, ...(solved ? { seconds: 75 } : {}), ...(out ? { out } : {}) },
+          ...(solved || out ? { champion: { key: a.key, dd_id: a.dd_id, name: a.name, title: a.title } } : {}),
         }
       }
       const me2 = champ.today.me!
@@ -662,16 +698,18 @@ export function fakeApi(opts: Options = {}) {
         result: structuredClone(earlier.result),
         guesses: me2.guesses ?? 0,
         solved: me2.solved,
+        ...(me2.out ? { out: true } : {}),
         ...(me2.seconds !== undefined ? { seconds: me2.seconds } : {}),
         ...(champ.today.champion ? { champion: { ...champ.today.champion } } : {}),
       }
     }),
     champGuesses: vi.fn(async () =>
-      champ.guesses.filter((g) => g.player === me.id || champ.today.me?.solved).map((g) => structuredClone(g)),
+      champ.guesses.filter((g) => g.player === me.id || champ.today.me?.solved || champ.today.me?.out).map((g) => structuredClone(g)),
     ),
     champHint: vi.fn(async (_round: string, which: HintKey) => {
       const a = champ.roster.find((c) => c.key === champ.answer)!
-      const text = which === 'title' ? a.title : which === 'lore' ? a.lore[0] : a.name[0].toUpperCase()
+      const text =
+        which === 'lore' ? a.lore[0] : which === 'ability' ? a.abilities[0] : which === 'ultimate' ? (a.ultimate ?? a.abilities[1]) : a.title
       const hints = champ.today.me?.hints ?? []
       champ.today = {
         ...champ.today,
@@ -692,7 +730,19 @@ export function fakeApi(opts: Options = {}) {
       return { ...c }
     }),
     ddragonVersion: vi.fn(async () => champ.ddVersion),
-    ddragonRoster: vi.fn(async () => champ.roster.map((c) => ({ key: String(c.key), id: c.dd_id, name: c.name, title: c.title }))),
+    ddragonRoster: vi.fn(async () =>
+      [...champ.roster, ...champ.riotOnly].map((c) => ({ key: String(c.key), id: c.dd_id, name: c.name, title: c.title })),
+    ),
+    ddragonAbilities: vi.fn(async (_version: string, id: string) => {
+      const c = champ.riotOnly.find((x) => x.dd_id === id)
+      return c ? { abilities: c.abilities, ...(c.ultimate ? { ultimate: c.ultimate } : {}) } : { abilities: [] }
+    }),
+    champTiles: vi.fn(async () => (champ.tiles ? [...champ.tiles] : null)),
+    setChampTiles: vi.fn(async (tiles: string[]) => {
+      if (champ.offline) throw new SendError('offline', true)
+      champ.tiles = [...tiles]
+      champ.today = { ...champ.today, tiles: [...tiles] }
+    }),
     champRosterSync: vi.fn(async (version: string, roster: RosterEntry[]) => {
       champ.synced.push({ version, roster })
       champ.today = { ...champ.today, dd_version: version }
