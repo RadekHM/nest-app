@@ -2,10 +2,12 @@ import { useState } from 'react'
 import { BirdAvatar } from '../../components/birds'
 import type { Profile } from '../../lib/api'
 import {
-  HINTS,
+  DEFAULT_TILES,
+  HINT_NAMES,
   TRAIT_NAMES,
   duration,
   outcomeLine,
+  pickTiles,
   portraitUrl,
   tileLabel,
   tileText,
@@ -13,7 +15,19 @@ import {
   type ChampOutcome,
   type ChampSide,
   type Tile,
+  type Trait,
 } from '../../lib/champ'
+
+const ARROWS: Record<NonNullable<Tile['arrow']>, string> = { later: ' ↑', higher: ' ↑', earlier: ' ↓', lower: ' ↓' }
+
+// Where a long word may break on a narrow tile ("Marks-man", not "Marksma n").
+const SOFT_BREAKS: [RegExp, string][] = [
+  [/Marksman/g, 'Marks\u00ADman'],
+  [/Difficulty/g, 'Diffi\u00ADculty'],
+  [/Chemically/g, 'Chemi\u00ADcally'],
+  [/Magically/g, 'Magi\u00ADcally'],
+]
+const soft = (text: string) => SOFT_BREAKS.reduce((t, [word, broken]) => t.replace(word, broken), text)
 
 /** A champion's square portrait from Riot's servers, or their initial if it can't load. */
 export function Portrait({ version, ddId, name, size = 44 }: { version?: string; ddId: string; name: string; size?: number }) {
@@ -40,13 +54,13 @@ export function Portrait({ version, ddId, name, size = 44 }: { version?: string;
 
 function TileView({ tile }: { tile: Tile }) {
   return (
-    <li className={`tile tile--${tile.match}`} aria-label={tileLabel(tile)}>
-      <small>{TRAIT_NAMES[tile.trait]}</small>
+    <li className={`tile tile--${tile.missing ? 'missing' : tile.match}`} aria-label={tileLabel(tile)}>
+      <small>{soft(TRAIT_NAMES[tile.trait])}</small>
       <span>
-        {tileText(tile)}
+        {soft(tileText(tile))}
         {tile.arrow && (
           <b className="tile__arrow" aria-hidden="true">
-            {tile.arrow === 'later' ? ' ↑' : ' ↓'}
+            {ARROWS[tile.arrow]}
           </b>
         )}
       </span>
@@ -54,8 +68,18 @@ function TileView({ tile }: { tile: Tile }) {
   )
 }
 
-/** One guess: who it was, and its eight tiles. */
-export function GuessCard({ shown, version, fresh = false }: { shown: ChampGuessShown; version?: string; fresh?: boolean }) {
+/** One guess: who it was, and the tiles picked (eight of them). */
+export function GuessCard({
+  shown,
+  version,
+  fresh = false,
+  tiles = DEFAULT_TILES,
+}: {
+  shown: ChampGuessShown
+  version?: string
+  fresh?: boolean
+  tiles?: readonly Trait[]
+}) {
   const right = shown.tiles.every((t) => t.match === 'exact')
   return (
     <li className={`champ-guess ${fresh ? 'champ-guess--fresh' : ''} ${right ? 'champ-guess--right' : ''}`}>
@@ -64,7 +88,7 @@ export function GuessCard({ shown, version, fresh = false }: { shown: ChampGuess
         <strong>{shown.name}</strong>
       </div>
       <ul className="tiles" aria-label={`${shown.name}'s clues`}>
-        {shown.tiles.map((t) => (
+        {pickTiles(shown.tiles, tiles).map((t) => (
           <TileView key={t.trait} tile={t} />
         ))}
       </ul>
@@ -77,10 +101,11 @@ function SideLine({ side, member, me }: { side: ChampSide; member?: Profile; me:
   const name = side.player === me ? 'You' : (member?.display_name ?? 'Your partner')
   let detail: string
   if (!side.started) detail = 'not started'
-  else if (side.guesses === undefined) detail = side.solved ? 'found it' : 'playing'
+  else if (side.guesses === undefined) detail = side.solved ? 'found it' : side.out ? 'ran out of guesses' : 'playing'
+  else if (side.out) detail = `ran out of guesses (${side.guesses})`
   else if (!side.solved) detail = `didn't find it in ${side.guesses}`
   else detail = `${side.guesses} ${side.guesses === 1 ? 'guess' : 'guesses'} · ${duration(side.seconds)}`
-  const hints = side.hints?.length ? HINTS.filter((h) => side.hints?.includes(h.key)).map((h) => h.name.toLowerCase()) : []
+  const hints = (side.hints ?? []).filter((h) => h in HINT_NAMES).map((h) => HINT_NAMES[h].toLowerCase())
   return (
     <li className="duel__side">
       {member && <BirdAvatar bird={member.avatar} size={34} decorative />}

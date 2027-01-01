@@ -8,7 +8,7 @@ import {
   byteSize,
   canUndo,
   clearBoard,
-  floodFill,
+  fillShape,
   clearDraft,
   forSending,
   loadDraft,
@@ -225,11 +225,11 @@ describe('brushes', () => {
     }
   })
 
-  test('a fill pours only when the canvas can be read', () => {
+  test('a fill pours only where there is a canvas to work it out on', () => {
     const { ctx, calls } = fake()
     paint(ctx, [{ c: '#3d7cc9', w: 1, p: [500, 500], b: 'fill' }], 100)
-    // The fake canvas hands back nothing to fill: nothing is written back.
-    expect(calls.some((c) => c.startsWith('putImageData'))).toBe(false)
+    // The test browser has no canvas: nothing is painted, nothing breaks.
+    expect(calls.some((c) => c.startsWith('drawImage'))).toBe(false)
   })
 
   test('a damaged brush reads as a pen, and a fill needs exactly one point', () => {
@@ -259,7 +259,7 @@ describe('brushes', () => {
 })
 
 describe('the fill bucket', () => {
-  /** A 10 x 10 see-through picture with a black square outline from 2 to 7. */
+  /** A 10 x 10 see-through picture with a dark square outline from 2 to 7. */
   function boxed() {
     const width = 10
     const data = new Uint8ClampedArray(width * width * 4)
@@ -270,52 +270,52 @@ describe('the fill bucket', () => {
       set(2, i)
       set(7, i)
     }
-    return { data, width, height: width, px: (x: number, y: number) => Array.from(data.slice((y * width + x) * 4, (y * width + x) * 4 + 4)) }
+    return { data, width, height: width }
   }
+  const at = (shape: Uint8Array | null, x: number, y: number, n = 10) => shape?.[y * n + x]
+  const count = (shape: Uint8Array | null, v: number) => (shape ?? []).filter((c) => c === v).length
+  const small = { grid: 10, gap: 0, under: 0 }
 
   test('fills inside the lines and nowhere else', () => {
-    const img = boxed()
-    expect(floodFill(img, 450, 450, [255, 0, 0], { grid: 10, gap: 0, under: 0 })).toBe(16)
-    expect(img.px(4, 4)).toEqual([255, 0, 0, 255])
-    expect(img.px(3, 6)).toEqual([255, 0, 0, 255])
-    expect(img.px(2, 4)).toEqual([35, 48, 42, 255])
-    expect(img.px(0, 0)).toEqual([0, 0, 0, 0])
+    const shape = fillShape(boxed(), 450, 450, [255, 0, 0], small)
+    expect(count(shape, 1)).toBe(16)
+    expect(at(shape, 4, 4)).toBe(1)
+    expect(at(shape, 3, 6)).toBe(1)
+    expect(at(shape, 2, 4)).toBe(0)
+    expect(at(shape, 0, 0)).toBe(0)
   })
 
   test('outside the shape fills the rest of the paper', () => {
-    const img = boxed()
-    expect(floodFill(img, 50, 50, [0, 0, 255], { grid: 10, gap: 0, under: 0 })).toBe(100 - 36)
-    expect(img.px(4, 4)).toEqual([0, 0, 0, 0])
+    const shape = fillShape(boxed(), 50, 50, [0, 0, 255], small)
+    expect(count(shape, 1)).toBe(100 - 36)
+    expect(at(shape, 4, 4)).toBe(0)
   })
 
-  test('creeps under the lines, which stay on top', () => {
-    const img = boxed()
-    floodFill(img, 450, 450, [255, 0, 0], { grid: 10, gap: 0, under: 1 })
-    expect(img.px(2, 4)).toEqual([35, 48, 42, 255])
-    expect(img.px(1, 4)).toEqual([0, 0, 0, 0])
+  test('a rim goes under the lines around it, and no further', () => {
+    const shape = fillShape(boxed(), 450, 450, [255, 0, 0], { ...small, under: 1 })
+    expect(at(shape, 2, 4)).toBe(2)
+    expect(at(shape, 1, 4)).toBe(0)
   })
 
-  test('a soft line edge is coloured underneath', () => {
+  test('a soft line edge counts as a line', () => {
     const img = boxed()
-    img.data.set([35, 48, 42, 64], (4 * 10 + 3) * 4) // a faint pixel just inside
-    floodFill(img, 550, 550, [255, 0, 0], { grid: 10, gap: 0, under: 1 })
-    const [r, , , a] = img.px(3, 4)
-    expect(a).toBe(255)
-    expect(r).toBeGreaterThan(150)
+    img.data.set([35, 48, 42, 160], (4 * 10 + 3) * 4) // a strong half-drawn pixel inside
+    const shape = fillShape(img, 550, 550, [255, 0, 0], small)
+    expect(at(shape, 3, 4)).toBe(0)
   })
 
   test('filling with the colour already there does nothing', () => {
     const img = boxed()
-    floodFill(img, 450, 450, [255, 0, 0], { grid: 10, gap: 0, under: 0 })
-    expect(floodFill(img, 450, 450, [255, 0, 0], { grid: 10, gap: 0, under: 0 })).toBe(0)
+    img.data.set([255, 0, 0, 255], (4 * 10 + 4) * 4)
+    expect(fillShape(img, 450, 450, [255, 0, 0], small)).toBeNull()
   })
 
   /**
-   * An N x N picture of a box (board 200 to 800, lines 20 wide) with a
-   * 4-unit gap in its top line: closed to the eye, but on some screens a
-   * pixel of paper shows through.
+   * A box (board 200 to 800, lines 20 wide) with a 4-unit gap in its top
+   * line, drawn at the fill grid's size: closed to the eye, but a cell of
+   * paper shows through.
    */
-  function leaky(n: number) {
+  function leaky(n = 500) {
     const data = new Uint8ClampedArray(n * n * 4)
     for (let y = 0; y < n; y++) {
       for (let x = 0; x < n; x++) {
@@ -328,28 +328,32 @@ describe('the fill bucket', () => {
         if (wall && !gap) data.set([139, 90, 60, 255], (y * n + x) * 4)
       }
     }
-    const px = (bx: number, by: number) => {
-      const i = (Math.floor((by / 1000) * n) * n + Math.floor((bx / 1000) * n)) * 4
-      return Array.from(data.slice(i, i + 4))
-    }
-    return { data, width: n, height: n, px }
+    return { data, width: n, height: n }
   }
+  const cell = (shape: Uint8Array | null, bx: number, by: number) => shape?.[Math.floor(by / 2) * 500 + Math.floor(bx / 2)]
 
-  test('a tiny gap in the outline doesn’t let the fill out, on any screen size', () => {
-    for (const n of [250, 333, 500]) {
-      const img = leaky(n)
-      floodFill(img, 500, 500, [255, 0, 0])
-      expect(img.px(500, 500)).toEqual([255, 0, 0, 255])
-      expect(img.px(300, 240)).toEqual([255, 0, 0, 255])
-      expect(img.px(50, 50)).toEqual([0, 0, 0, 0])
-      expect(img.px(500, 150)).toEqual([0, 0, 0, 0])
-    }
+  test('a tiny gap in the outline doesn’t let the fill out', () => {
+    const shape = fillShape(leaky(), 500, 500, [255, 0, 0])
+    expect(cell(shape, 500, 500)).toBe(1)
+    // It still reaches right up to the lines.
+    expect(cell(shape, 225, 500)).toBe(1)
+    expect(cell(shape, 50, 50)).toBe(0)
+    expect(cell(shape, 500, 150)).toBe(0)
   })
 
   test('without gap closing, that gap floods the page', () => {
-    const img = leaky(500)
-    floodFill(img, 500, 500, [255, 0, 0], { gap: 0 })
-    expect(img.px(50, 50)).toEqual([255, 0, 0, 255])
+    const shape = fillShape(leaky(), 500, 500, [255, 0, 0], { gap: 0 })
+    expect(cell(shape, 50, 50)).toBe(1)
+  })
+
+  test('a tap in a spot narrower than the gap still pours', () => {
+    // A 6-unit-wide slot between two thick lines.
+    const n = 500
+    const data = new Uint8ClampedArray(n * n * 4)
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (x < 248 || x >= 251) data.set([0, 0, 0, 255], (y * n + x) * 4)
+    const shape = fillShape({ data, width: n, height: n }, 499, 500, [255, 0, 0])
+    expect(cell(shape, 499, 500)).toBe(1)
+    expect(cell(shape, 499, 900)).toBe(1)
   })
 })
 

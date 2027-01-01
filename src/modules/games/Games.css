@@ -736,9 +736,8 @@
   background: var(--surface-soft);
 }
 
-.champ-search__list span {
-  display: flex;
-  flex-direction: column;
+.champ-search__list strong {
+  font-size: 1.02rem;
 }
 
 .champ-search__list small,
@@ -749,6 +748,18 @@
 
 .champ-search__none {
   padding: 10px;
+}
+
+/* How many guesses are left today; louder for the last three. */
+.champ-left {
+  margin: -4px 4px 0;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.champ-left--low {
+  color: var(--peach-ink);
 }
 
 .champ-hints {
@@ -947,6 +958,9 @@
   padding: 7px 8px;
   border-radius: 12px;
   overflow-wrap: anywhere;
+  /* "Marks-man" and "Diffi-culty" rather than "Marksma n". */
+  -webkit-hyphens: auto;
+  hyphens: auto;
 }
 
 .tile small {
@@ -976,6 +990,12 @@
 .tile--none {
   background: #c9574a;
   color: #ffffff;
+}
+
+/* A guess from before this tile existed. */
+.tile--missing {
+  background: var(--surface-soft);
+  color: var(--ink-soft);
 }
 
 .tile__arrow {
@@ -1040,6 +1060,96 @@
 .champ-found span:last-child {
   margin-top: 4px;
   font-weight: 800;
+}
+
+.champ-found--out {
+  background: var(--lilac);
+  color: var(--lilac-ink);
+}
+
+.champ-found--out .panel__label {
+  color: inherit;
+}
+
+/* Picking which eight tiles the guesses show. */
+.champ-picker__open {
+  align-self: flex-start;
+  min-height: 44px;
+  font-size: 0.95rem;
+}
+
+.champ-picker {
+  gap: 12px;
+}
+
+.champ-picker__head p {
+  margin: 2px 0 0;
+  color: var(--ink-soft);
+  font-weight: 700;
+}
+
+.champ-picker__tiles,
+.champ-picker__spares {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.champ-picker__spares {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.champ-picker__tile,
+.champ-picker__spare {
+  width: 100%;
+  min-height: 52px;
+  padding: 7px 8px;
+  border-radius: 12px;
+  background: var(--sky);
+  color: var(--sky-ink);
+  font-size: 0.8rem;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: left;
+  overflow-wrap: anywhere;
+  transition:
+    transform 0.2s var(--spring),
+    box-shadow 0.2s ease;
+}
+
+.champ-picker__spare {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--butter);
+  color: var(--butter-ink);
+}
+
+.champ-picker__spare strong {
+  font-size: 0.88rem;
+}
+
+.champ-picker__spare small {
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.champ-picker__tile--chosen {
+  transform: scale(1.05);
+  box-shadow: 0 0 0 3px var(--accent);
+}
+
+.champ-picker__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.champ-picker__actions .button {
+  min-height: 46px;
 }
 
 .duel__head {

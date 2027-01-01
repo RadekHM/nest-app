@@ -4,6 +4,7 @@ import { isAuthRetryableFetchError, type PostgrestError, type Session } from '@s
 import type { Bird } from './birds'
 import {
   DDRAGON,
+  abilitiesFrom,
   rosterFrom,
   type ChampGuess,
   type ChampGuessResult,
@@ -828,6 +829,28 @@ export const api = {
     const res = await fetch(`${DDRAGON}/cdn/${version}/data/en_US/champion.json`)
     if (!res.ok) throw new Error(`Data Dragon answered ${res.status}`)
     return rosterFrom(await res.json())
+  },
+
+  /** A champion's own Data Dragon file, for their ability names. */
+  async ddragonAbilities(version: string, id: string): Promise<{ abilities: string[]; ultimate?: string }> {
+    const res = await fetch(`${DDRAGON}/cdn/${version}/data/en_US/champion/${encodeURIComponent(id)}.json`)
+    if (!res.ok) throw new Error(`Data Dragon answered ${res.status}`)
+    return abilitiesFrom(await res.json(), id)
+  },
+
+  /** The tiles I picked for Daily Champ, or null for the usual eight. */
+  async champTiles(): Promise<string[] | null> {
+    const { data, error } = await supabase.from('champ_settings').select('tiles').maybeSingle()
+    if (error) throw error
+    return (data as { tiles: string[] } | null)?.tiles ?? null
+  },
+
+  /** The row is mine by default (the database fills in who I am). */
+  async setChampTiles(tiles: string[]): Promise<void> {
+    const { error } = await supabase
+      .from('champ_settings')
+      .upsert({ tiles, updated_at: new Date().toISOString() }, { onConflict: 'player' })
+    if (error) throw sendError(error)
   },
 
   /** Sends Riot's roster to the database, which only moves forward. */

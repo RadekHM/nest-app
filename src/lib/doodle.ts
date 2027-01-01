@@ -311,7 +311,7 @@ export type Painter = Pick<
   | 'globalCompositeOperation'
   | 'globalAlpha'
 > &
-  Partial<Pick<CanvasRenderingContext2D, 'getImageData' | 'putImageData'>>
+  Partial<Pick<CanvasRenderingContext2D, 'drawImage' | 'imageSmoothingEnabled'>>
 
 /**
  * Paints strokes onto a canvas `size` pixels wide. Lines are smoothed with
@@ -321,12 +321,33 @@ export type Painter = Pick<
  */
 export function paint(ctx: Painter, strokes: Stroke[], size: number): void {
   ctx.clearRect(0, 0, size, size)
-  for (const s of strokes) paintStroke(ctx, s, size)
+  // A fill not worked out yet needs the picture before it at FILL_GRID. One
+  // board, painted along as we go, serves every fill in the drawing.
+  let board: Sheet | null | undefined
+  let onBoard = 0
+  strokes.forEach((s, i) => {
+    const before = s.b === 'fill' ? strokes.slice(0, i) : undefined
+    if (before && s.c !== ERASER && !knownFill(s, before)) {
+      board ??= sheet(FILL_GRID, true)
+      if (board) {
+        for (; onBoard < i; onBoard++) {
+          const b = strokes[onBoard]
+          paintStroke(board.ctx as Painter, b, FILL_GRID, b.b === 'fill' ? strokes.slice(0, onBoard) : undefined)
+        }
+        board.ctx.globalCompositeOperation = 'source-over'
+        fillOf(s, before, board)
+      }
+    }
+    paintStroke(ctx, s, size, before)
+  })
   ctx.globalCompositeOperation = 'source-over'
 }
 
-/** Paints one stroke on top of what's already on the canvas. */
-export function paintStroke(ctx: Painter, s: Stroke, size: number): void {
+/**
+ * Paints one stroke on top of what's already on the canvas. A fill needs the
+ * strokes drawn before it (`before`), to know where its lines are.
+ */
+export function paintStroke(ctx: Painter, s: Stroke, size: number, before: Stroke[] = []): void {
   const k = size / BOARD
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
@@ -335,7 +356,7 @@ export function paintStroke(ctx: Painter, s: Stroke, size: number): void {
   ctx.strokeStyle = erase ? '#000' : s.c
   ctx.fillStyle = erase ? '#000' : s.c
   ctx.globalAlpha = 1
-  if (!erase && s.b === 'fill') return pour(ctx, s, size)
+  if (!erase && s.b === 'fill') return pour(ctx, s, size, before)
   if (!erase && s.b === 'marker') {
     // See-through and a bit wider, like a felt highlighter: what's under it
     // shows through, and one stroke is even all the way along.
@@ -446,61 +467,186 @@ function spray(ctx: Painter, s: Stroke, k: number): void {
   })
 }
 
-/** Pours a fill at the stroke's point, if the canvas lets us read its pixels. */
-function pour(ctx: Painter, s: Stroke, size: number): void {
-  if (typeof ctx.getImageData !== 'function' || typeof ctx.putImageData !== 'function') return
-  const img = ctx.getImageData(0, 0, size, size)
-  if (!img?.data) return
-  const n = parseInt(s.c.slice(1), 16)
-  // Lines are soft at the edges; fill a little under them so no pale rim is left.
-  floodFill(img, s.p[0], s.p[1], [(n >> 16) & 255, (n >> 8) & 255, n & 255], {
-    under: Math.max(1, Math.round((size / BOARD) * 2)),
-  })
-  ctx.putImageData(img, 0, 0)
-}
+// ---------------------------------------------------------------------------
+// The fill bucket
+// ---------------------------------------------------------------------------
+
+/**
+ * The grid a fill's shape is worked out on: half the board, so each cell is
+ * 2 board units. It's the board, not the screen, so the shape comes out the
+ * same on every phone and at every size (a thumbnail, the replay).
+ */
+export const FILL_GRID = 500
 
 /** How different a pixel can be from the one you tapped and still be filled. */
 const FILL_TOLERANCE = 64
 
 /**
  * Gaps in an outline up to twice this wide (in board units) don't let the
- * fill out. Two lines that nearly touch look closed to the eye, but whether a
- * 1-unit gap shows as a pixel or two of paper depends on the screen, so one
- * phone's fill stayed in and the other's flooded the page. Treating small
- * gaps as closed makes every phone agree.
+ * fill out. Two lines that nearly touch look closed to the eye, and whether
+ * a 1-unit gap shows paper or not is down to how the lines land on pixels.
  */
 export const FILL_GAP = 5
 
-export interface FillOptions {
-  /** Screen pixels the fill creeps under the lines around it. */
-  under?: number
-  /** Gap closing, in board units (see FILL_GAP). */
-  gap?: number
-  /**
-   * The size of the grid the shape is worked out on. It's the board, not the
-   * screen, so the shape is the same on every phone.
-   */
-  grid?: number
+/** Cells around the shape where the fill also goes under soft line edges. */
+const UNDER_CELLS = 2
+
+interface Poured {
+  /** What the shape was worked out on: how many strokes came before, and the last of them. */
+  count: number
+  last: Stroke | undefined
+  fill: Fill | null
+}
+
+/** Where a fill goes, and the box around it (in FILL_GRID cells). */
+interface Fill {
+  shape: Uint8Array
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+}
+
+// Each fill's shape, worked out once. Strokes never change once drawn, so a
+// fill and the strokes before it always make the same shape: the Sketchbook
+// thumbnail, the big replay and every frame of it share the work.
+const poured = new WeakMap<Stroke, Poured>()
+
+interface Sheet {
+  canvas: HTMLCanvasElement | OffscreenCanvas
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
+}
+
+/** A canvas off the screen, or null where there's none (the test browser). */
+function sheet(size: number, reading = false): Sheet | null {
+  try {
+    const canvas =
+      typeof OffscreenCanvas !== 'undefined'
+        ? new OffscreenCanvas(size, size)
+        : typeof document !== 'undefined'
+          ? Object.assign(document.createElement('canvas'), { width: size, height: size })
+          : null
+    const ctx = canvas?.getContext('2d', reading ? { willReadFrequently: true } : undefined) as Sheet['ctx'] | null | undefined
+    return canvas && ctx ? { canvas, ctx } : null
+  } catch {
+    return null
+  }
+}
+
+// One small canvas, reused, to turn a shape into a picture to paint with.
+let layer: Sheet | null | undefined
+
+const rgbOf = (hex: string): [number, number, number] => {
+  const n = parseInt(hex.slice(1), 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
+
+const knownFill = (s: Stroke, before: Stroke[]) => {
+  const known = poured.get(s)
+  return !!known && known.count === before.length && known.last === before[before.length - 1]
 }
 
 /**
- * Bucket fill on raw pixels, poured at board point (bx, by). Works out the
- * shape on a fixed grid the size of the board: a cell is open if the pixel
- * under it looks like the one tapped. Openings narrower than 2 x gap are
- * treated as closed: the fill spreads only through cells at least `gap` away
- * from any line, then grows back by `gap` to meet the lines. Then every
- * screen pixel in the shape is painted, and the fill creeps `under` pixels
- * further, beneath the soft edges of the lines, so there's no pale rim. The
- * canvas is see-through where nothing is drawn, so those pixels count as
- * paper. Returns how many grid cells were filled.
+ * Where a fill goes (see fillShape), worked out on the strokes drawn before
+ * it at FILL_GRID, and remembered. `board`, if given, already shows them.
  */
-export function floodFill(
+function fillOf(s: Stroke, before: Stroke[], board?: Sheet): Fill | null {
+  if (knownFill(s, before)) return poured.get(s)!.fill
+  let fill: Fill | null = null
+  const sheetFor = board ?? sheet(FILL_GRID, true)
+  if (sheetFor) {
+    if (!board) paint(sheetFor.ctx as Painter, before, FILL_GRID)
+    const shape = fillShape(sheetFor.ctx.getImageData(0, 0, FILL_GRID, FILL_GRID), s.p[0], s.p[1], rgbOf(s.c))
+    if (shape) {
+      let x0 = FILL_GRID
+      let y0 = FILL_GRID
+      let x1 = -1
+      let y1 = -1
+      for (let y = 0; y < FILL_GRID; y++) {
+        const row = y * FILL_GRID
+        for (let x = 0; x < FILL_GRID; x++) {
+          if (!shape[row + x]) continue
+          if (x < x0) x0 = x
+          if (x > x1) x1 = x
+          if (y < y0) y0 = y
+          y1 = y
+        }
+      }
+      if (x1 >= 0) fill = { shape, x0, y0, x1, y1 }
+    }
+  }
+  poured.set(s, { count: before.length, last: before[before.length - 1], fill })
+  return fill
+}
+
+/** Pours a fill: its shape, scaled to the canvas, then a little under the lines around it. */
+function pour(ctx: Painter, s: Stroke, size: number, before: Stroke[]): void {
+  if (typeof ctx.drawImage !== 'function') return
+  const fill = fillOf(s, before)
+  if (!fill) return
+  if (layer === undefined) layer = sheet(FILL_GRID)
+  if (!layer) return
+  // The box around the fill, with a see-through border so the smoothing at
+  // its edges has nothing to pick up.
+  const { shape } = fill
+  const x0 = Math.max(0, fill.x0 - 2)
+  const y0 = Math.max(0, fill.y0 - 2)
+  const w = Math.min(FILL_GRID - 1, fill.x1 + 2) - x0 + 1
+  const h = Math.min(FILL_GRID - 1, fill.y1 + 2) - y0 + 1
+  const [r, g, b] = rgbOf(s.c)
+  const colour = ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0
+  const img = layer.ctx.createImageData(w, h)
+  const px = new Uint32Array(img.data.buffer)
+  const k = size / FILL_GRID
+  const show = (upTo: number, how: GlobalCompositeOperation) => {
+    for (let y = 0; y < h; y++) {
+      const from = (y + y0) * FILL_GRID + x0
+      const to = y * w
+      for (let x = 0; x < w; x++) {
+        const v = shape[from + x]
+        px[to + x] = v !== 0 && v <= upTo ? colour : 0
+      }
+    }
+    layer!.ctx.clearRect(0, 0, FILL_GRID, FILL_GRID)
+    layer!.ctx.putImageData(img, 0, 0)
+    ctx.globalCompositeOperation = how
+    ctx.drawImage!(layer!.canvas as CanvasImageSource, 0, 0, w, h, x0 * k, y0 * k, w * k, h * k)
+  }
+  ctx.imageSmoothingEnabled = true
+  // The shape itself, over whatever was there (so a fill can change a colour).
+  show(1, 'source-over')
+  // And a rim under the lines' soft edges, so the fill meets them with no pale gap.
+  show(2, 'destination-over')
+  ctx.globalCompositeOperation = 'source-over'
+}
+
+export interface FillOptions {
+  /** Gap closing, in board units (see FILL_GAP). */
+  gap?: number
+  /** The size of the grid the shape is worked out on. */
+  grid?: number
+  /** Cells of rim around the shape, for going under line edges. */
+  under?: number
+}
+
+/**
+ * Where a fill poured at board point (bx, by) goes, on a `grid` x `grid`
+ * grid over the picture `img`: 1 for the shape, 2 for a rim `under` cells
+ * wide around it (painted only beneath soft line edges), 0 elsewhere. Null
+ * if nothing would change.
+ *
+ * A cell is open if the pixel under it looks like the one tapped (see-through
+ * counts as white paper). Openings narrower than 2 x gap are treated as
+ * closed: the fill spreads only through cells at least `gap` away from any
+ * line, then grows back by `gap` to meet the lines.
+ */
+export function fillShape(
   img: { data: Uint8ClampedArray; width: number; height: number },
   bx: number,
   by: number,
   rgb: [number, number, number],
-  { under = 2, gap = FILL_GAP, grid = BOARD }: FillOptions = {},
-): number {
+  { gap = FILL_GAP, grid = FILL_GRID, under = UNDER_CELLS }: FillOptions = {},
+): Uint8Array | null {
   const { data, width, height } = img
   const G = grid
   const cellOf = (b: number) => Math.min(G - 1, Math.max(0, Math.floor((b / BOARD) * G)))
@@ -513,6 +659,10 @@ export function floodFill(
     return (py * width + px) * 4
   }
   const seedAt = pixelOf(sx, sy)
+  // Filling with the colour that's already there does nothing.
+  if (data[seedAt + 3] === 255 && data[seedAt] === rgb[0] && data[seedAt + 1] === rgb[1] && data[seedAt + 2] === rgb[2]) {
+    return null
+  }
   // Compared as colours over white paper, so "see-through" and "white" match.
   const sa = data[seedAt + 3] / 255
   const s0r = data[seedAt] * sa + 255 * (1 - sa)
@@ -527,111 +677,68 @@ export function floodFill(
       limit
     )
   }
-  // Filling with the colour that's already there does nothing.
-  if (data[seedAt + 3] === 255 && data[seedAt] === rgb[0] && data[seedAt + 1] === rgb[1] && data[seedAt + 2] === rgb[2]) {
-    return 0
-  }
 
   const cells = G * G
   const open = new Uint8Array(cells)
-  for (let cy = 0; cy < G; cy++) for (let cx = 0; cx < G; cx++) open[cy * G + cx] = same(pixelOf(cx, cy)) ? 1 : 0
-
+  if (width === G && height === G) {
+    for (let i = 0; i < cells; i++) open[i] = same(i * 4) ? 1 : 0
+  } else {
+    for (let cy = 0; cy < G; cy++) for (let cx = 0; cx < G; cx++) open[cy * G + cx] = same(pixelOf(cx, cy)) ? 1 : 0
+  }
   const seed = sy * G + sx
-  if (!open[seed]) return 0
 
   // How far each open cell is from the nearest line, in cells x 3.
-  const toLine = distances(G, (i) => !open[i])
+  const toLine = distances(G, open, 0)
   const reach = Math.round((gap / BOARD) * G * 3)
   // Tapped in a spot narrower than the gap: close only what still lets it pour.
   const keep = Math.max(0, Math.min(reach, toLine[seed] - 3))
 
-  const core = new Uint8Array(cells)
+  const shape = new Uint8Array(cells)
   const stack = [seed]
-  core[seed] = 1
+  shape[seed] = 1
+  const visit = (j: number) => {
+    if (!shape[j] && toLine[j] > keep) {
+      shape[j] = 1
+      stack.push(j)
+    }
+  }
   while (stack.length) {
     const i = stack.pop() as number
     const x = i % G
     const y = (i - x) / G
-    const next = [x > 0 ? i - 1 : -1, x < G - 1 ? i + 1 : -1, y > 0 ? i - G : -1, y < G - 1 ? i + G : -1]
-    for (const j of next) {
-      if (j >= 0 && !core[j] && open[j] && toLine[j] > keep) {
-        core[j] = 1
-        stack.push(j)
-      }
-    }
+    if (x > 0) visit(i - 1)
+    if (x < G - 1) visit(i + 1)
+    if (y > 0) visit(i - G)
+    if (y < G - 1) visit(i + G)
   }
-  // Grow back to the lines.
-  const shape = core
-  let count = 0
-  if (keep > 0) {
-    const toCore = distances(G, (i) => core[i] === 1)
-    for (let i = 0; i < cells; i++) if (open[i] && toCore[i] <= keep) shape[i] = 1
+  // Grow back to the lines, and mark the rim just beyond.
+  const toShape = distances(G, shape, 1)
+  const rim = keep + under * 3
+  for (let i = 0; i < cells; i++) {
+    if (shape[i]) continue
+    const d = toShape[i]
+    if (d <= keep && open[i]) shape[i] = 1
+    else if (d <= rim) shape[i] = 2
   }
-  for (let i = 0; i < cells; i++) count += shape[i]
-
-  // Paint, pixel by pixel. 1 = in the shape, 2 = just under a line next to it.
-  const mark = new Uint8Array(width * height)
-  const column = new Int32Array(width)
-  for (let x = 0; x < width; x++) column[x] = Math.min(G - 1, Math.floor(((x + 0.5) / width) * G))
-  for (let y = 0; y < height; y++) {
-    const row = Math.min(G - 1, Math.floor(((y + 0.5) / height) * G)) * G
-    const at = y * width
-    for (let x = 0; x < width; x++) if (shape[row + column[x]]) mark[at + x] = 1
-  }
-  let edge = mark
-  for (let step = 0; step < under; step++) {
-    const grown = edge.slice()
-    for (let yy = 0; yy < height; yy++) {
-      for (let xx = 0; xx < width; xx++) {
-        const i = yy * width + xx
-        if (edge[i]) continue
-        if (
-          (xx > 0 && edge[i - 1]) ||
-          (xx < width - 1 && edge[i + 1]) ||
-          (yy > 0 && edge[i - width]) ||
-          (yy < height - 1 && edge[i + width])
-        )
-          grown[i] = 2
-      }
-    }
-    edge = grown
-  }
-
-  for (let i = 0; i < edge.length; i++) {
-    if (!edge[i]) continue
-    const d = i * 4
-    if (edge[i] === 1 && same(d)) {
-      data[d] = rgb[0]
-      data[d + 1] = rgb[1]
-      data[d + 2] = rgb[2]
-      data[d + 3] = 255
-    } else {
-      // Under a line: the line stays on top, the fill shows where it's faint.
-      const a = data[d + 3] / 255
-      data[d] = Math.round(data[d] * a + rgb[0] * (1 - a))
-      data[d + 1] = Math.round(data[d + 1] * a + rgb[1] * (1 - a))
-      data[d + 2] = Math.round(data[d + 2] * a + rgb[2] * (1 - a))
-      data[d + 3] = 255
-    }
-  }
-  return count
+  return shape
 }
 
 /**
  * For every cell of a size x size grid, roughly how far it is from the
- * nearest cell where `from` is true, in cells x 3 (a two-pass 3-4 chamfer
- * distance: steps across cost 3, diagonal steps 4).
+ * nearest cell where `mask` holds `value`, in cells x 3 (a two-pass 3-4
+ * chamfer distance: steps across cost 3, diagonal steps 4).
  */
-function distances(size: number, from: (i: number) => boolean): Uint16Array {
+function distances(size: number, mask: Uint8Array, value: number): Uint16Array {
   const far = 65535
   const d = new Uint16Array(size * size)
-  for (let i = 0; i < d.length; i++) d[i] = from(i) ? 0 : far
+  for (let i = 0; i < d.length; i++) d[i] = mask[i] === value ? 0 : far
   const last = size - 1
   for (let y = 0; y < size; y++) {
+    const row = y * size
     for (let x = 0; x < size; x++) {
-      const i = y * size + x
+      const i = row + x
       let v = d[i]
-      if (!v) continue
+      if (v === 0) continue
       if (x > 0 && d[i - 1] + 3 < v) v = d[i - 1] + 3
       if (y > 0) {
         const up = i - size
@@ -643,10 +750,11 @@ function distances(size: number, from: (i: number) => boolean): Uint16Array {
     }
   }
   for (let y = last; y >= 0; y--) {
+    const row = y * size
     for (let x = last; x >= 0; x--) {
-      const i = y * size + x
+      const i = row + x
       let v = d[i]
-      if (!v) continue
+      if (v === 0) continue
       if (x < last && d[i + 1] + 3 < v) v = d[i + 1] + 3
       if (y < last) {
         const down = i + size

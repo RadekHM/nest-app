@@ -100,10 +100,13 @@ function ChampButton({ c, version, onPick }: { c: Champion; version?: string; on
 
 /** A friendlier line for the database's refusals. */
 function saveError(message: string): string {
-  if (message.includes('ready_means_complete')) return 'Fill in every trait, the title and a lore fact before it joins the draw.'
-  if (message.includes('names the champion')) return "A lore fact says the name. Leave it out so the hint doesn't give it away."
-  if (message.includes('repeats the title')) return "A lore fact uses a word from the title. Leave it out so the hint doesn't give it away."
-  if (message.includes('known_values')) return "One of the values isn't on the list."
+  if (message.includes('ready_means_complete'))
+    return 'Fill in every trait, the title, a region, a lore fact and an ability before it joins the draw.'
+  if (message.includes('lore fact gives'))
+    return "A lore fact says the name or a word from the title. Leave it out so the hint doesn't give it away."
+  if (message.includes('ability gives'))
+    return "An ability says the name or a word from the title. Leave it out (or pick another) so the hint doesn't give it away."
+  if (message.includes('known_values')) return "One of the values isn't on the list, or a number is out of range."
   return "That didn't save. Try again in a moment."
 }
 
@@ -122,8 +125,24 @@ function ChampSheet({
   const toast = useToast()
   const [draft, setDraft] = useState(() => ({
     ...champion,
+    regions: champion.regions ?? [],
     lore: [0, 1, 2].map((i) => champion.lore[i] ?? ''),
+    abilities: [0, 1, 2, 3].map((i) => champion.abilities?.[i] ?? ''),
+    ultimate: champion.ultimate ?? '',
   }))
+  const number = (trait: 'difficulty' | 'attack_range' | 'move_speed', label: string, min: number, max: number) => (
+    <label className="field">
+      <span>{label}</span>
+      <input
+        type="number"
+        inputMode="numeric"
+        min={min}
+        max={max}
+        value={draft[trait] ?? ''}
+        onChange={(e) => setDraft({ ...draft, [trait]: e.target.value ? Number(e.target.value) : null })}
+      />
+    </label>
+  )
   const [busy, setBusy] = useState(false)
 
   const toggle = (trait: (typeof LIST_TRAITS)[number], value: string) =>
@@ -141,7 +160,12 @@ function ChampSheet({
       damage: draft.damage,
       gender: draft.gender,
       release_year: draft.release_year,
+      difficulty: draft.difficulty,
+      attack_range: draft.attack_range,
+      move_speed: draft.move_speed,
       lore: draft.lore.map((l) => l.trim()).filter(Boolean),
+      abilities: draft.abilities.map((a) => a.trim()).filter(Boolean),
+      ultimate: draft.ultimate.trim() || null,
       ready: draft.ready,
     }
     try {
@@ -216,6 +240,23 @@ function ChampSheet({
             value={draft.release_year ?? ''}
             onChange={(e) => setDraft({ ...draft, release_year: e.target.value ? Number(e.target.value) : null })}
           />
+        </label>
+        {number('difficulty', "Difficulty (Riot's 1 to 10)", 1, 10)}
+        {number('attack_range', 'Attack range', 1, 2000)}
+        {number('move_speed', 'Move speed', 1, 1000)}
+        {draft.abilities.map((name, i) => (
+          <label key={`a${i}`} className="field">
+            <span>Ability {i + 1}</span>
+            <input
+              value={name}
+              maxLength={80}
+              onChange={(e) => setDraft({ ...draft, abilities: draft.abilities.map((a, j) => (j === i ? e.target.value : a)) })}
+            />
+          </label>
+        ))}
+        <label className="field">
+          <span>Ultimate (leave it empty if it gives the name away)</span>
+          <input value={draft.ultimate} maxLength={80} onChange={(e) => setDraft({ ...draft, ultimate: e.target.value })} />
         </label>
         {draft.lore.map((fact, i) => (
           <label key={i} className="field">
