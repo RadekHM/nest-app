@@ -16,8 +16,12 @@ export const TRAITS = [
   'release_year',
   'regions',
   'difficulty',
-  'attack_range',
-  'move_speed',
+  'skins',
+  'ult_cooldown',
+  'weapons',
+  'size',
+  'mobility',
+  'age',
 ] as const
 export type Trait = (typeof TRAITS)[number]
 
@@ -37,8 +41,12 @@ export const TRAIT_NAMES: Record<Trait, string> = {
   gender: 'Gender',
   release_year: 'Released',
   difficulty: 'Difficulty',
-  attack_range: 'Attack range',
-  move_speed: 'Move speed',
+  skins: 'Skins',
+  ult_cooldown: 'Ultimate cooldown',
+  weapons: 'Weapon',
+  size: 'Size',
+  mobility: 'Gets around by',
+  age: 'Age',
 }
 
 /** A line on each tile for the picker, so the new ones make sense. */
@@ -53,8 +61,12 @@ export const TRAIT_ABOUT: Record<Trait, string> = {
   gender: 'Male, Female or other',
   release_year: 'The year they came out, with an arrow',
   difficulty: "Riot's 1 to 10, with an arrow",
-  attack_range: 'How far their basic attack reaches, with an arrow',
-  move_speed: 'How fast they walk, with an arrow',
+  skins: 'How many skins they have (no chromas), with an arrow',
+  ult_cooldown: 'Seconds at rank 1, with an arrow',
+  weapons: 'Sword, Bow, Magic, Claws…',
+  size: 'Tiny to Huge, with an arrow',
+  mobility: 'Dash, Blink, Stealth, Speed boost…',
+  age: 'Child to Ancient, with an arrow',
 }
 
 /** The tiles to show, from a saved pick: known ones only, no repeats, at most eight. */
@@ -121,18 +133,29 @@ export const TRAIT_VALUES = {
   gender: ['Male', 'Female', 'Other', 'Unknown'],
   damage: ['AP', 'AD', 'Mixed', 'True Damage'],
   regions: REGIONS,
+  weapons: ['Sword', 'Axe', 'Blades', 'Polearm', 'Hammer', 'Bow', 'Gun', 'Thrown', 'Magic', 'Claws', 'Fists', 'Whip', 'Shield'],
+  mobility: ['Dash', 'Blink', 'Speed boost', 'Stealth', 'Teleport', 'None'],
+  /** Smallest to biggest, youngest to oldest: the arrow follows the order. */
+  size: ['Tiny', 'Small', 'Human', 'Big', 'Huge'],
+  age: ['Child', 'Teen', 'Adult', 'Old', 'Ancient'],
 } as const
 
 
-export type ListTrait = Extract<Trait, 'positions' | 'classes' | 'regions' | 'species' | 'ranges' | 'resources'>
-export const LIST_TRAITS: ListTrait[] = ['positions', 'classes', 'regions', 'species', 'ranges', 'resources']
+export type ListTrait = Extract<
+  Trait,
+  'positions' | 'classes' | 'regions' | 'species' | 'ranges' | 'resources' | 'weapons' | 'mobility'
+>
+export const LIST_TRAITS: ListTrait[] = ['positions', 'classes', 'regions', 'species', 'ranges', 'resources', 'weapons', 'mobility']
 
 export interface Tile {
   trait: Trait
   value: string | string[] | number | null
   match: Match
-  /** Release year: the answer came out later or earlier. Numbers: the answer is higher or lower. */
-  arrow?: 'later' | 'earlier' | 'higher' | 'lower'
+  /**
+   * Release year: the answer came out later or earlier. Numbers: it's higher
+   * or lower. Size and age: it's bigger or smaller, older or younger.
+   */
+  arrow?: 'later' | 'earlier' | 'higher' | 'lower' | 'bigger' | 'smaller' | 'older' | 'younger'
   /** The guess is older than this tile, so there's nothing to show. */
   missing?: boolean
 }
@@ -160,8 +183,14 @@ export interface Champion {
   release_year: number | null
   regions: string[]
   difficulty: number | null
-  attack_range: number | null
-  move_speed: number | null
+  skins: number | null
+  ult_cooldown: number | null
+  weapons: string[]
+  size: string | null
+  mobility: string[]
+  age: string | null
+  /** When a phone last read this champion's own Data Dragon file. */
+  dd_checked?: string | null
   lore: string[]
   abilities: string[]
   ultimate: string | null
@@ -294,8 +323,12 @@ export interface ChampTraits {
   release_year?: number | null
   regions?: string[]
   difficulty?: number | null
-  attack_range?: number | null
-  move_speed?: number | null
+  skins?: number | null
+  ult_cooldown?: number | null
+  weapons?: string[]
+  size?: string | null
+  mobility?: string[]
+  age?: string | null
   lore?: string[]
   abilities?: string[]
   ultimate?: string | null
@@ -322,6 +355,7 @@ const guessesWord = (n: number) => `${n} ${n === 1 ? 'guess' : 'guesses'}`
 export function tileText(tile: Tile): string {
   if (tile.missing) return '–'
   if (tile.value === null || tile.value === undefined) return '?'
+  if (tile.trait === 'ult_cooldown' && typeof tile.value === 'number') return tile.value === 0 ? 'None' : `${tile.value} s`
   if (Array.isArray(tile.value)) return tile.value.join(', ')
   return String(tile.value)
 }
@@ -456,8 +490,9 @@ export interface RosterEntry {
   name: string
   title: string
   difficulty?: number
-  attack_range?: number
-  move_speed?: number
+  /** From the champion's own file, read for a few champions each new version. */
+  skins?: number
+  ult_cooldown?: number
   /** For a champion we don't have yet: their ability names, from their own file. */
   abilities?: string[]
   ultimate?: string
@@ -469,7 +504,6 @@ interface DdChampion {
   name?: unknown
   title?: unknown
   info?: { difficulty?: unknown }
-  stats?: { attackrange?: unknown; movespeed?: unknown }
 }
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
@@ -483,27 +517,44 @@ export function rosterFrom(json: unknown): RosterEntry[] {
     .map((c) => {
       const entry: RosterEntry = { key: c.key as string, id: c.id as string, name: c.name as string, title: typeof c.title === 'string' ? c.title : '' }
       const difficulty = num(c.info?.difficulty)
-      const reach = num(c.stats?.attackrange)
-      const speed = num(c.stats?.movespeed)
       if (difficulty !== undefined) entry.difficulty = difficulty
-      if (reach !== undefined) entry.attack_range = reach
-      if (speed !== undefined) entry.move_speed = speed
       return entry
     })
 }
 
+export interface ChampFile {
+  abilities: string[]
+  ultimate?: string
+  skins?: number
+  ult_cooldown?: number
+}
+
+interface DdChampionFile {
+  passive?: { name?: unknown }
+  spells?: { name?: unknown; cooldown?: unknown }[]
+  skins?: { num?: unknown; parentSkin?: unknown }[]
+}
+
 /**
  * One champion's own Data Dragon file: the passive and first three ability
- * names, and the ultimate. The database leaves out any that give the
- * champion away.
+ * names, the ultimate and its cooldown at rank 1, and how many skins they
+ * have (leaving out the default look and chromas, which point to a parent
+ * skin). The database leaves out any ability name that gives the champion away.
  */
-export function abilitiesFrom(json: unknown, id: string): { abilities: string[]; ultimate?: string } {
-  const c = (json as { data?: Record<string, { passive?: { name?: unknown }; spells?: { name?: unknown }[] }> } | null)?.data?.[id]
+export function champFileFrom(json: unknown, id: string): ChampFile {
+  const c = (json as { data?: Record<string, DdChampionFile> } | null)?.data?.[id]
   const name = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
   const spells = Array.isArray(c?.spells) ? c.spells : []
-  const abilities = [name(c?.passive?.name), ...spells.slice(0, 3).map((s) => name(s?.name))].filter((n): n is string => !!n)
+  const out: ChampFile = {
+    abilities: [name(c?.passive?.name), ...spells.slice(0, 3).map((s) => name(s?.name))].filter((n): n is string => !!n),
+  }
   const ultimate = name(spells[3]?.name)
-  return ultimate ? { abilities, ultimate } : { abilities }
+  if (ultimate) out.ultimate = ultimate
+  const cooldowns = spells[3]?.cooldown
+  const cooldown = Array.isArray(cooldowns) ? num(cooldowns[0]) : undefined
+  if (cooldown !== undefined) out.ult_cooldown = Math.round(cooldown)
+  if (Array.isArray(c?.skins)) out.skins = c.skins.filter((s) => s?.num !== 0 && s?.parentSkin === undefined).length
+  return out
 }
 
 /** The notice Riot asks fan projects to show. */

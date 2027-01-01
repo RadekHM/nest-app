@@ -234,14 +234,38 @@ describe('Daily Champ', () => {
     }
     const fake = open('#/m/games/champ', { ddVersion: '16.24.1', riotOnly: [locke] })
     await waitFor(() => expect(fake.api.champRosterSync).toHaveBeenCalledTimes(1))
-    expect(fake.api.ddragonAbilities).toHaveBeenCalledTimes(1)
-    expect(fake.api.ddragonAbilities).toHaveBeenCalledWith('16.24.1', 'Locke')
+    expect(fake.api.ddragonChampion).toHaveBeenCalledWith('16.24.1', 'Locke')
     expect(fake.champ.synced[0].roster.find((r) => r.id === 'Locke')).toMatchObject({
       key: '805',
       abilities: ['Silver Stake', 'Ritual Nails'],
       ultimate: 'Purgatory',
     })
-    expect(fake.champ.synced[0].roster.find((r) => r.id === 'Ahri')?.abilities).toBeUndefined()
+    // A champion we have only gets the numbers from their file, not ability names.
+    const ahri = fake.champ.synced[0].roster.find((r) => r.id === 'Ahri')
+    expect(ahri?.abilities).toBeUndefined()
+    expect(ahri).toMatchObject({ skins: 22, ult_cooldown: 140 })
+  })
+
+  test('each new version, the 12 champions read longest ago get fresh skins and ultimate cooldowns', async () => {
+    const recent = FAKE_CHAMPIONS.map((c) => ({ ...c, dd_checked: '2027-01-01T10:00:00+00:00' }))
+    const older: Champion[] = Array.from({ length: 14 }, (_, i) => ({
+      ...FAKE_CHAMPIONS[2],
+      key: 2000 + i,
+      dd_id: `Old${i}`,
+      name: `Old ${i}`,
+      skins: i,
+      dd_checked: i === 0 ? null : `2026-12-${String(10 + i).padStart(2, '0')}T10:00:00+00:00`,
+    }))
+    const fake = open('#/m/games/champ', { ddVersion: '16.24.1', champions: [...recent, ...older] })
+    await waitFor(() => expect(fake.api.champRosterSync).toHaveBeenCalledTimes(1))
+    const read = fake.api.ddragonChampion.mock.calls.map((c) => c[1])
+    expect(read).toHaveLength(12)
+    expect(read).toEqual(expect.arrayContaining(['Old0', 'Old1', 'Old11']))
+    expect(read).not.toContain('Old12')
+    expect(read).not.toContain('Ahri')
+    const roster = fake.champ.synced[0].roster
+    expect(roster.find((r) => r.id === 'Old5')).toMatchObject({ skins: 5, ult_cooldown: 60 })
+    expect(roster.find((r) => r.id === 'Old13')?.skins).toBeUndefined()
   })
 
   test('the same Data Dragon version sends nothing', async () => {
@@ -288,15 +312,15 @@ describe('picking the tiles', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Pick your tiles' }))
     const picker = screen.getByRole('region', { name: 'Pick your tiles' })
     expect(within(picker).queryByRole('button', { name: 'Back to the usual' })).not.toBeInTheDocument()
-    fireEvent.click(within(picker).getByRole('button', { name: /Attack range/ }))
+    fireEvent.click(within(picker).getByRole('button', { name: /Ultimate cooldown/ }))
     fireEvent.click(within(within(picker).getByRole('list', { name: 'Tiles you see' })).getByRole('button', { name: 'Position' }))
     await waitFor(() => expect(fake.api.setChampTiles).toHaveBeenCalledTimes(1))
-    expect(fake.api.setChampTiles.mock.calls[0][0][0]).toBe('attack_range')
+    expect(fake.api.setChampTiles.mock.calls[0][0][0]).toBe('ult_cooldown')
 
     fireEvent.click(within(picker).getByRole('button', { name: 'Back to the usual' }))
     await waitFor(() => expect(fake.api.setChampTiles).toHaveBeenCalledTimes(2))
     expect(fake.api.setChampTiles.mock.calls[1][0][0]).toBe('positions')
-    fireEvent.click(within(picker).getByRole('button', { name: /Attack range/ }))
+    fireEvent.click(within(picker).getByRole('button', { name: /Ultimate cooldown/ }))
     fireEvent.click(within(within(picker).getByRole('list', { name: 'Tiles you see' })).getByRole('button', { name: 'Position' }))
     await waitFor(() => expect(fake.api.setChampTiles).toHaveBeenCalledTimes(3))
     fireEvent.click(within(picker).getByRole('button', { name: 'Done' }))
@@ -304,7 +328,7 @@ describe('picking the tiles', () => {
 
     await pickChampion('ze', /Zed/)
     const card = await screen.findByRole('list', { name: "Zed's clues" })
-    expect(within(card).getByLabelText('Attack range: 125, not it, the answer is higher')).toHaveTextContent('125 ↑')
+    expect(within(card).getByLabelText('Ultimate cooldown: 120 s, not it, the answer is higher')).toHaveTextContent('120 s ↑')
   })
 
   test('a pick the database turns away (a guess from another phone) is put back and says why', async () => {
@@ -322,7 +346,7 @@ describe('picking the tiles', () => {
     open('#/m/games/champ', {
       champ: {
         me: { player: RADEK.id, started: true, solved: false, guesses: 1 },
-        tiles: ['move_speed', 'positions'],
+        tiles: ['weapons', 'positions'],
       },
       champGuesses: [
         {
@@ -337,7 +361,7 @@ describe('picking the tiles', () => {
     const card = await screen.findByRole('list', { name: "Zed's clues" })
     const tiles = within(card).getAllByRole('listitem')
     expect(tiles).toHaveLength(2)
-    expect(tiles[0]).toHaveAccessibleName('Move speed: not on this guess')
+    expect(tiles[0]).toHaveAccessibleName('Weapon: not on this guess')
     expect(tiles[0]).toHaveClass('tile--missing')
     expect(tiles[1]).toHaveAccessibleName('Position: Mid, some in common')
     // Already guessing today, so no picker.
@@ -386,14 +410,20 @@ describe('champions in Run the nest', () => {
       ['Range', 'Ranged'],
       ['Resource', 'Mana'],
       ['Gender', 'Female'],
+      ['Weapon', 'Magic'],
+      ['Gets around by', 'Blink'],
+      ['Size', 'Small'],
+      ['Age', 'Teen'],
     ]) {
       fireEvent.click(within(within(sheet).getByRole('group', { name: legend })).getByRole('button', { name: value }))
     }
     fireEvent.change(within(sheet).getByLabelText('First released (year)'), { target: { value: '2026' } })
     fireEvent.change(within(sheet).getByLabelText('Lore fact 1 (without the name)'), { target: { value: 'A fresh face with a lot to prove.' } })
     fireEvent.change(within(sheet).getByLabelText('Ability 1'), { target: { value: 'Fresh Start' } })
-    fireEvent.change(within(sheet).getByLabelText(/Ultimate/), { target: { value: 'Big Finish' } })
+    fireEvent.change(within(sheet).getByLabelText(/^Ultimate \(/), { target: { value: 'Big Finish' } })
     fireEvent.change(within(sheet).getByLabelText(/Difficulty/), { target: { value: '4' } })
+    fireEvent.change(within(sheet).getByLabelText('Skins (no chromas)'), { target: { value: '3' } })
+    fireEvent.change(within(sheet).getByLabelText(/^Ultimate cooldown/), { target: { value: '100' } })
     fireEvent.click(within(sheet).getByRole('switch', { name: 'In the daily draw' }))
     fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(fake.champ.saved).toHaveLength(1))
@@ -410,9 +440,13 @@ describe('champions in Run the nest', () => {
         resources: ['Mana'],
         gender: 'Female',
         release_year: 2026,
+        weapons: ['Magic'],
+        mobility: ['Blink'],
         difficulty: 4,
-        attack_range: null,
-        move_speed: null,
+        skins: 3,
+        ult_cooldown: 100,
+        size: 'Small',
+        age: 'Teen',
         lore: ['A fresh face with a lot to prove.'],
         abilities: ['Fresh Start'],
         ultimate: 'Big Finish',

@@ -30,6 +30,9 @@ import { DuelCard, GuessCard, Portrait } from './ChampParts'
 import { GamePage } from './GamePage'
 import { gamesRoute } from './nav'
 
+/** How many champions' own Data Dragon files are read per new version. */
+const REFRESH_PER_VERSION = 12
+
 /** Today's Daily Champ: guess the champion, then see how the other one did. */
 export function DailyChamp({ go }: { go: (to: Route) => void }) {
   const { api, data } = useReady()
@@ -101,14 +104,23 @@ export function DailyChamp({ go }: { go: (to: Route) => void }) {
         if (!newerVersion(latest, ddVersion)) return
         const list = await api.ddragonRoster(latest)
         if (!list.length) return
-        // A champion we don't have yet brings their ability names along, from
-        // their own file (there are only ever a few new ones).
-        const known = new Set((await api.champions()).map((c) => String(c.key)))
-        for (const entry of list.filter((c) => !known.has(c.key)).slice(0, 10)) {
+        // Each champion's own file has their ability names, skins and
+        // ultimate cooldown. A new champion's is always read; of the rest, the
+        // ones read longest ago, a few per version, so every phone shares the
+        // work and it never costs much.
+        const ours = await api.champions()
+        const known = new Set(ours.map((c) => String(c.key)))
+        const stale = [...ours]
+          .sort((a, b) => (a.dd_checked ?? '').localeCompare(b.dd_checked ?? ''))
+          .slice(0, REFRESH_PER_VERSION)
+          .map((c) => String(c.key))
+        const toRead = [...list.filter((c) => !known.has(c.key)).slice(0, 10), ...list.filter((c) => stale.includes(c.key))]
+        for (const entry of toRead) {
           try {
-            Object.assign(entry, await api.ddragonAbilities(latest, entry.id))
+            const file = await api.ddragonChampion(latest, entry.id)
+            Object.assign(entry, known.has(entry.key) ? { skins: file.skins, ult_cooldown: file.ult_cooldown } : file)
           } catch {
-            // The admin can fill them in.
+            // Next version, or the admin fills it in.
           }
         }
         await api.champRosterSync(latest, list)

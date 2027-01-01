@@ -190,9 +190,16 @@ describe('the roster', () => {
       regions: string[]
       abilities: string[]
       difficulty: number | null
-      attack_range: number | null
-      move_speed: number | null
-    }>(`select name, lore, ready, damage, regions, abilities, difficulty, attack_range, move_speed from public.champions`)
+      skins: number | null
+      ult_cooldown: number | null
+      weapons: string[]
+      size: string | null
+      mobility: string[]
+      age: string | null
+    }>(
+      `select name, lore, ready, damage, regions, abilities, difficulty, skins, ult_cooldown, weapons, size, mobility, age
+       from public.champions`,
+    )
     expect(rows.length).toBe(ROSTER)
     for (const c of rows) {
       expect(c.ready).toBe(true)
@@ -202,8 +209,12 @@ describe('the roster', () => {
       expect(c.regions.length, c.name).toBeGreaterThan(0)
       expect(c.abilities.length, c.name).toBeGreaterThan(0)
       expect(c.difficulty, c.name).toBeGreaterThanOrEqual(1)
-      expect(c.attack_range, c.name).toBeGreaterThanOrEqual(100)
-      expect(c.move_speed, c.name).toBeGreaterThanOrEqual(300)
+      expect(c.skins, c.name).toBeGreaterThanOrEqual(1)
+      expect(c.ult_cooldown, c.name).not.toBeNull()
+      expect(c.weapons.length, c.name).toBeGreaterThan(0)
+      expect(c.size, c.name).not.toBeNull()
+      expect(c.mobility.length, c.name).toBeGreaterThan(0)
+      expect(c.age, c.name).not.toBeNull()
     }
   })
 
@@ -322,11 +333,16 @@ describe('guessing', () => {
     expect(tile(zed, 'resources').match).toBe('none')
     expect(tile(zed, 'gender').match).toBe('none')
     expect(tile(zed, 'release_year')).toMatchObject({ value: 2012, match: 'none', arrow: 'earlier' })
-    // The four extra tiles: Region, and three numbers with an arrow to the answer.
+    // The extra tiles: Region, numbers with an arrow to the answer, lists,
+    // and scales with an arrow too.
     expect(tile(zed, 'regions')).toMatchObject({ value: ['Ionia'], match: 'exact' })
     expect(tile(zed, 'difficulty')).toMatchObject({ value: 7, match: 'none', arrow: 'lower' })
-    expect(tile(zed, 'attack_range')).toMatchObject({ value: 125, match: 'none', arrow: 'higher' })
-    expect(tile(zed, 'move_speed')).toMatchObject({ value: 345, match: 'none', arrow: 'lower' })
+    expect(tile(zed, 'skins')).toMatchObject({ value: 14, match: 'none', arrow: 'higher' })
+    expect(tile(zed, 'ult_cooldown')).toMatchObject({ value: 120, match: 'none', arrow: 'higher' })
+    expect(tile(zed, 'weapons')).toMatchObject({ value: ['Blades'], match: 'none' })
+    expect(tile(zed, 'size')).toMatchObject({ value: 'Human', match: 'exact' })
+    expect(tile(zed, 'mobility')).toMatchObject({ value: ['Blink'], match: 'none' })
+    expect(tile(zed, 'age')).toMatchObject({ value: 'Adult', match: 'exact' })
     expect(zed.result.tiles.map((t) => t.trait)).toEqual([
       'positions',
       'classes',
@@ -338,8 +354,12 @@ describe('guessing', () => {
       'release_year',
       'regions',
       'difficulty',
-      'attack_range',
-      'move_speed',
+      'skins',
+      'ult_cooldown',
+      'weapons',
+      'size',
+      'mobility',
+      'age',
     ])
 
     const lux = await guess(asRadek, round, LUX)
@@ -350,11 +370,14 @@ describe('guessing', () => {
     expect(tile(lux, 'release_year')).toMatchObject({ value: 2010, arrow: 'later' })
     expect(tile(lux, 'difficulty')).toMatchObject({ value: 5, match: 'exact' })
     expect(tile(lux, 'difficulty').arrow).toBeUndefined()
-    expect(tile(lux, 'attack_range').match).toBe('exact')
+    expect(tile(lux, 'skins')).toMatchObject({ value: 22, match: 'exact' })
+    expect(tile(lux, 'weapons').match).toBe('exact')
 
     // Mixed has something in common with AP.
     const kaisa = await guess(asRadek, round, KAISA)
     expect(tile(kaisa, 'damage')).toMatchObject({ value: 'Mixed', match: 'partial' })
+    // Kai'Sa can dash and speed up like Ahri, and turn invisible too: some in common.
+    expect(tile(kaisa, 'mobility')).toMatchObject({ value: ['Dash', 'Speed boost', 'Stealth'], match: 'partial' })
 
     const right = await guess(asRadek, round, AHRI)
     expect(right.correct).toBe(true)
@@ -485,6 +508,17 @@ describe('hints', () => {
   })
 })
 
+describe('the scale tiles', () => {
+  test('Size and Age point towards the answer', async () => {
+    const round = await dayWith(GAREN)
+    const result = await guess(asRadek, round, 32) // Amumu: small, ancient
+    const tile = (t: string) => result.result.tiles.find((x) => x.trait === t)!
+    expect(tile('size')).toMatchObject({ value: 'Small', match: 'none', arrow: 'bigger' })
+    expect(tile('age')).toMatchObject({ value: 'Ancient', match: 'none', arrow: 'younger' })
+    expect(tile('ult_cooldown')).toMatchObject({ value: 150, arrow: 'lower' })
+  })
+})
+
 describe('15 guesses a day', () => {
   test("after 15 wrong guesses you're out: the champion is shown and no more guesses count", async () => {
     const round = await dayWith(AHRI)
@@ -558,7 +592,7 @@ describe('picking the tiles', () => {
   test('each of us picks which tiles we see, and the day brings them along', async () => {
     await nextDay()
     expect((await today(asRadek)).tiles).toBeUndefined()
-    const mine = ['positions', 'regions', 'difficulty', 'attack_range', 'move_speed', 'damage', 'gender', 'release_year']
+    const mine = ['positions', 'regions', 'difficulty', 'skins', 'ult_cooldown', 'weapons', 'size', 'age']
     await choose(asRadek, mine)
     expect((await today(asRadek)).tiles).toEqual(mine)
     expect((await today(asDidem)).tiles).toBeUndefined()
@@ -718,15 +752,17 @@ describe('the dashboard', () => {
 describe('keeping the roster up to date', () => {
   test('a newer Data Dragon version adds new champions, out of the draw until they are filled in', async () => {
     const roster = [
-      { key: '103', id: 'Ahri', name: 'Ahri', title: 'the Nine-Tailed Fox', difficulty: 6, attack_range: 550, move_speed: 335 },
+      // Ahri's own file was read too this time: her skins and ultimate cooldown come along.
+      { key: '103', id: 'Ahri', name: 'Ahri', title: 'the Nine-Tailed Fox', difficulty: 6, skins: 23, ult_cooldown: 130 },
+      { key: '238', id: 'Zed', name: 'Zed', title: 'the Master of Shadows', skins: 'lots', ult_cooldown: 9999 },
       {
         key: '990',
         id: 'Newcomer',
         name: 'Newcomer',
         title: 'the Brand New',
         difficulty: 0,
-        attack_range: 500,
-        move_speed: 330,
+        skins: 0,
+        ult_cooldown: 90,
         // The ones that give the name or title away are left out.
         abilities: ['Fresh Start', 'Newcomer Rush', 'Brandish', 'Quick Wit'],
         ultimate: 'Brand New Day',
@@ -738,7 +774,7 @@ describe('keeping the roster up to date', () => {
     ])
     expect(r).toEqual({ version: '15.24.1', added: 1 })
     const fresh = await db.query(
-      `select ready, title, abilities, ultimate, difficulty, attack_range, move_speed from public.champions where key = 990`,
+      `select ready, title, abilities, ultimate, difficulty, skins, ult_cooldown from public.champions where key = 990`,
     )
     expect(fresh.rows[0]).toEqual({
       ready: false,
@@ -746,13 +782,14 @@ describe('keeping the roster up to date', () => {
       abilities: ['Fresh Start', 'Quick Wit'],
       ultimate: null,
       difficulty: null,
-      attack_range: 500,
-      move_speed: 330,
+      skins: 0,
+      ult_cooldown: 90,
     })
-    // Riot's numbers are kept up to date for champions we have.
-    const ahri = await db.query(`select difficulty, attack_range, move_speed from public.champions where key = $1`, [AHRI])
-    expect(ahri.rows[0]).toEqual({ difficulty: 6, attack_range: 550, move_speed: 335 })
-    await db.query(`update public.champions set difficulty = 5, move_speed = 330 where key = $1`, [AHRI])
+    // Riot's numbers are kept up to date for champions we have; nonsense ones are left alone.
+    const numbers = `select difficulty, skins, ult_cooldown, dd_checked is not null as checked from public.champions where key = $1`
+    expect((await db.query(numbers, [AHRI])).rows[0]).toEqual({ difficulty: 6, skins: 23, ult_cooldown: 130, checked: true })
+    expect((await db.query(numbers, [ZED])).rows[0]).toEqual({ difficulty: 7, skins: 14, ult_cooldown: 120, checked: true })
+    await db.query(`update public.champions set difficulty = 5, skins = 22, ult_cooldown = 140 where key = $1`, [AHRI])
     expect((await today(asRadek)).dd_version).toBe('15.24.1')
 
     // Not in the draw, and not guessable yet.
@@ -805,6 +842,10 @@ describe('keeping the roster up to date', () => {
       abilities: ['Fresh Start', 'Quick Wit'],
       ultimate: 'Big Finish',
       difficulty: 4,
+      weapons: ['Sword', 'Magic'],
+      size: 'Small',
+      mobility: ['Dash'],
+      age: 'Teen',
       ready: true,
     }
     await expect(rpc(asDidem, 'public.champ_save($1, $2::jsonb)', [990, JSON.stringify(traits)])).rejects.toThrow(/Only the admin/)
@@ -828,6 +869,12 @@ describe('keeping the roster up to date', () => {
       rpc(asRadek, 'public.champ_save($1, $2::jsonb)', [990, JSON.stringify({ ...traits, difficulty: 11 })]),
     ).rejects.toThrow(/champions_more_known_values/)
     await expect(
+      rpc(asRadek, 'public.champ_save($1, $2::jsonb)', [990, JSON.stringify({ ...traits, size: 'Enormous' })]),
+    ).rejects.toThrow(/champions_more_known_values/)
+    await expect(
+      rpc(asRadek, 'public.champ_save($1, $2::jsonb)', [990, JSON.stringify({ ...traits, weapons: [] })]),
+    ).rejects.toThrow(/champions_ready_means_complete/)
+    await expect(
       rpc(asRadek, 'public.champ_save($1, $2::jsonb)', [990, JSON.stringify({ ...traits, damage: 'Magic' })]),
     ).rejects.toThrow(/champions_damage_known/)
     await expect(
@@ -837,7 +884,17 @@ describe('keeping the roster up to date', () => {
       990,
       JSON.stringify(traits),
     ])
-    expect(saved).toMatchObject({ ready: true, regions: ['Ionia'], abilities: ['Fresh Start', 'Quick Wit'], ultimate: 'Big Finish', difficulty: 4 })
+    expect(saved).toMatchObject({
+      ready: true,
+      regions: ['Ionia'],
+      abilities: ['Fresh Start', 'Quick Wit'],
+      ultimate: 'Big Finish',
+      difficulty: 4,
+      weapons: ['Sword', 'Magic'],
+      size: 'Small',
+      mobility: ['Dash'],
+      age: 'Teen',
+    })
 
     // Changing one thing leaves the rest alone.
     const tweaked = await rpc<{ damage: string; classes: string[] }>(asRadek, 'public.champ_save($1, $2::jsonb)', [

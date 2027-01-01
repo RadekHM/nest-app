@@ -18,12 +18,24 @@ import {
   type Trait,
 } from '../../lib/champ'
 
-const ARROWS: Record<NonNullable<Tile['arrow']>, string> = { later: ' ↑', higher: ' ↑', earlier: ' ↓', lower: ' ↓' }
+const ARROWS: Record<NonNullable<Tile['arrow']>, string> = {
+  later: ' ↑',
+  higher: ' ↑',
+  bigger: ' ↑',
+  older: ' ↑',
+  earlier: ' ↓',
+  lower: ' ↓',
+  smaller: ' ↓',
+  younger: ' ↓',
+}
 
 // Where a long word may break on a narrow tile ("Marks-man", not "Marksma n").
 const SOFT_BREAKS: [RegExp, string][] = [
   [/Marksman/g, 'Marks\u00ADman'],
   [/Difficulty/g, 'Diffi\u00ADculty'],
+  [/Cooldown/g, 'Cool\u00ADdown'],
+  [/cooldown/g, 'cool\u00ADdown'],
+  [/Teleport/g, 'Tele\u00ADport'],
   [/Chemically/g, 'Chemi\u00ADcally'],
   [/Magically/g, 'Magi\u00ADcally'],
 ]

@@ -9,6 +9,7 @@ import { applyBookOp, NEW_RECIPE, type Book, type BookOp, type Recipe } from '..
 import type { ImportRequest, ImportResult } from '../lib/recipe-import'
 import type { Stroke } from '../lib/doodle'
 import type {
+  ChampFile,
   ChampGuess,
   ChampGuessResult,
   ChampPeriod,
@@ -21,7 +22,7 @@ import type {
   RosterEntry,
   Tile,
 } from '../lib/champ'
-import { MAX_GUESSES } from '../lib/champ'
+import { MAX_GUESSES, TRAIT_VALUES } from '../lib/champ'
 import type { NotifyLevel, PushDevice } from '../lib/push'
 import {
   MAX_WRONG,
@@ -134,8 +135,13 @@ const champion = (key: number, dd_id: string, name: string, title: string, t: Pa
   release_year: null,
   regions: [],
   difficulty: null,
-  attack_range: null,
-  move_speed: null,
+  skins: null,
+  ult_cooldown: null,
+  weapons: [],
+  size: null,
+  mobility: [],
+  age: null,
+  dd_checked: null,
   lore: [],
   abilities: [],
   ultimate: null,
@@ -149,33 +155,39 @@ export const FAKE_CHAMPIONS: Champion[] = [
     positions: ['Mid'], classes: ['Mage', 'Assassin'], damage: 'AP', species: ['Vastaya'], ranges: ['Ranged'],
     resources: ['Mana'], gender: 'Female', release_year: 2011,
     lore: ['Can draw out and feed on the memories of others.', 'A fox-like vastaya.', 'Charms with a kiss.'],
-    regions: ['Ionia'], difficulty: 5, attack_range: 550, move_speed: 330,
+    regions: ['Ionia'], difficulty: 5, skins: 22, ult_cooldown: 140,
+    weapons: ['Magic'], size: 'Human', mobility: ['Dash', 'Speed boost'], age: 'Adult',
     abilities: ['Essence Theft', 'Orb of Deception', 'Fox-Fire', 'Charm'], ultimate: 'Spirit Rush',
   }),
   champion(238, 'Zed', 'Zed', 'the Master of Shadows', {
     positions: ['Mid', 'Jungle'], classes: ['Assassin'], damage: 'AD', species: ['Human'], ranges: ['Melee'],
     resources: ['Energy'], gender: 'Male', release_year: 2012, lore: ['Creates shadow clones of himself.'],
-    regions: ['Ionia'], difficulty: 7, attack_range: 125, move_speed: 345, abilities: ['Razor Shuriken'], ultimate: 'Death Mark',
+    regions: ['Ionia'], difficulty: 7, skins: 14, ult_cooldown: 120, abilities: ['Razor Shuriken'], ultimate: 'Death Mark',
+    weapons: ['Blades'], size: 'Human', mobility: ['Blink'], age: 'Adult',
   }),
   champion(99, 'Lux', 'Lux', 'the Lady of Luminosity', {
     positions: ['Mid', 'Support'], classes: ['Mage', 'Support'], damage: 'AP', species: ['Human'], ranges: ['Ranged'],
     resources: ['Mana'], gender: 'Female', release_year: 2010, lore: ['Can control light.'],
-    regions: ['Demacia'], difficulty: 5, attack_range: 550, move_speed: 330, abilities: ['Light Binding'], ultimate: 'Final Spark',
+    regions: ['Demacia'], difficulty: 5, skins: 22, ult_cooldown: 60, abilities: ['Light Binding'], ultimate: 'Final Spark',
+    weapons: ['Magic'], size: 'Human', mobility: ['None'], age: 'Adult',
   }),
   champion(86, 'Garen', 'Garen', 'The Might of Demacia', {
     positions: ['Top'], classes: ['Fighter', 'Tank'], damage: 'AD', species: ['Human'], ranges: ['Melee'],
     resources: ['None'], gender: 'Male', release_year: 2010, lore: ['Spins with his sword.'],
-    regions: ['Demacia'], difficulty: 5, attack_range: 175, move_speed: 340, abilities: ['Courage', 'Judgment'],
+    regions: ['Demacia'], difficulty: 5, skins: 16, ult_cooldown: 120, abilities: ['Courage', 'Judgment'],
+    weapons: ['Sword'], size: 'Human', mobility: ['Speed boost'], age: 'Adult',
   }),
   champion(145, 'Kaisa', "Kai'Sa", 'Daughter of the Void', {
     positions: ['ADC'], classes: ['Marksman', 'Assassin'], damage: 'Mixed', species: ['Human'], ranges: ['Ranged'],
     resources: ['Mana'], gender: 'Female', release_year: 2018, lore: ['Grew up in the Void.'],
-    regions: ['Void'], difficulty: 6, attack_range: 525, move_speed: 335, abilities: ['Icathian Rain'], ultimate: 'Killer Instinct',
+    regions: ['Void'], difficulty: 6, skins: 16, ult_cooldown: 130, abilities: ['Icathian Rain'], ultimate: 'Killer Instinct',
+    weapons: ['Magic'], size: 'Human', mobility: ['Dash', 'Speed boost', 'Stealth'], age: 'Adult',
   }),
   champion(222, 'Jinx', 'Jinx', 'the Loose Cannon', {
     positions: ['ADC'], classes: ['Marksman'], damage: 'AD', species: ['Human'], ranges: ['Ranged'],
     resources: ['Mana'], gender: 'Female', release_year: 2013, lore: ['A manic criminal from Zaun.'],
-    regions: ['Zaun'], difficulty: 6, attack_range: 525, move_speed: 325, abilities: ['Zap!'], ultimate: 'Super Mega Death Rocket!',
+    regions: ['Zaun'], difficulty: 6, skins: 15, ult_cooldown: 85, abilities: ['Zap!'], ultimate: 'Super Mega Death Rocket!',
+    weapons: ['Gun'], size: 'Human', mobility: ['Speed boost'], age: 'Adult',
   }),
   champion(990, 'Newcomer', 'Newcomer', 'the Brand New', { ready: false }),
 ]
@@ -187,7 +199,7 @@ function fakeMatch(a: string[], b: string[]): Match {
 
 /** The tiles, worked out the way the database does. */
 export function fakeTiles(g: Champion, a: Champion): Tile[] {
-  const list = (trait: 'positions' | 'classes' | 'species' | 'ranges' | 'resources' | 'regions'): Tile => ({
+  const list = (trait: 'positions' | 'classes' | 'species' | 'ranges' | 'resources' | 'regions' | 'weapons' | 'mobility'): Tile => ({
     trait,
     value: g[trait],
     match: fakeMatch(g[trait], a[trait]),
@@ -196,7 +208,7 @@ export function fakeTiles(g: Champion, a: Champion): Tile[] {
   const damage: Match = g.damage === a.damage ? 'exact' : mixed(g.damage, a.damage) || mixed(a.damage, g.damage) ? 'partial' : 'none'
   const year = g.release_year ?? 0
   const answerYear = a.release_year ?? 0
-  const number = (trait: 'difficulty' | 'attack_range' | 'move_speed'): Tile => {
+  const number = (trait: 'difficulty' | 'skins' | 'ult_cooldown'): Tile => {
     const x = g[trait] ?? 0
     const y = a[trait] ?? 0
     return {
@@ -204,6 +216,17 @@ export function fakeTiles(g: Champion, a: Champion): Tile[] {
       value: g[trait],
       match: x === y ? 'exact' : 'none',
       ...(y > x ? { arrow: 'higher' as const } : y < x ? { arrow: 'lower' as const } : {}),
+    }
+  }
+  const rank = <T extends 'size' | 'age'>(trait: T, up: NonNullable<Tile['arrow']>, down: NonNullable<Tile['arrow']>): Tile => {
+    const scale: readonly string[] = TRAIT_VALUES[trait]
+    const x = scale.indexOf(g[trait] ?? '')
+    const y = scale.indexOf(a[trait] ?? '')
+    return {
+      trait,
+      value: g[trait],
+      match: x === y ? 'exact' : 'none',
+      ...(x >= 0 && y > x ? { arrow: up } : x >= 0 && y >= 0 && y < x ? { arrow: down } : {}),
     }
   }
   return [
@@ -222,8 +245,12 @@ export function fakeTiles(g: Champion, a: Champion): Tile[] {
     },
     list('regions'),
     number('difficulty'),
-    number('attack_range'),
-    number('move_speed'),
+    number('skins'),
+    number('ult_cooldown'),
+    list('weapons'),
+    rank('size', 'bigger', 'smaller'),
+    list('mobility'),
+    rank('age', 'older', 'younger'),
   ]
 }
 
@@ -733,9 +760,15 @@ export function fakeApi(opts: Options = {}) {
     ddragonRoster: vi.fn(async () =>
       [...champ.roster, ...champ.riotOnly].map((c) => ({ key: String(c.key), id: c.dd_id, name: c.name, title: c.title })),
     ),
-    ddragonAbilities: vi.fn(async (_version: string, id: string) => {
-      const c = champ.riotOnly.find((x) => x.dd_id === id)
-      return c ? { abilities: c.abilities, ...(c.ultimate ? { ultimate: c.ultimate } : {}) } : { abilities: [] }
+    ddragonChampion: vi.fn(async (_version: string, id: string): Promise<ChampFile> => {
+      const c = [...champ.riotOnly, ...champ.roster].find((x) => x.dd_id === id)
+      if (!c) return { abilities: [] }
+      return {
+        abilities: c.abilities,
+        ...(c.ultimate ? { ultimate: c.ultimate } : {}),
+        ...(c.skins !== null ? { skins: c.skins } : {}),
+        ...(c.ult_cooldown !== null ? { ult_cooldown: c.ult_cooldown } : {}),
+      }
     }),
     champTiles: vi.fn(async () => (champ.tiles ? [...champ.tiles] : null)),
     setChampTiles: vi.fn(async (tiles: string[]) => {

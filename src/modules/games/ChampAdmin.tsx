@@ -101,7 +101,7 @@ function ChampButton({ c, version, onPick }: { c: Champion; version?: string; on
 /** A friendlier line for the database's refusals. */
 function saveError(message: string): string {
   if (message.includes('ready_means_complete'))
-    return 'Fill in every trait, the title, a region, a lore fact and an ability before it joins the draw.'
+    return 'Fill in every trait, the title, a region, a weapon, how they get around, a lore fact and an ability before it joins the draw.'
   if (message.includes('lore fact gives'))
     return "A lore fact says the name or a word from the title. Leave it out so the hint doesn't give it away."
   if (message.includes('ability gives'))
@@ -126,11 +126,13 @@ function ChampSheet({
   const [draft, setDraft] = useState(() => ({
     ...champion,
     regions: champion.regions ?? [],
+    weapons: champion.weapons ?? [],
+    mobility: champion.mobility ?? [],
     lore: [0, 1, 2].map((i) => champion.lore[i] ?? ''),
     abilities: [0, 1, 2, 3].map((i) => champion.abilities?.[i] ?? ''),
     ultimate: champion.ultimate ?? '',
   }))
-  const number = (trait: 'difficulty' | 'attack_range' | 'move_speed', label: string, min: number, max: number) => (
+  const number = (trait: 'difficulty' | 'skins' | 'ult_cooldown', label: string, min: number, max: number) => (
     <label className="field">
       <span>{label}</span>
       <input
@@ -161,8 +163,10 @@ function ChampSheet({
       gender: draft.gender,
       release_year: draft.release_year,
       difficulty: draft.difficulty,
-      attack_range: draft.attack_range,
-      move_speed: draft.move_speed,
+      skins: draft.skins,
+      ult_cooldown: draft.ult_cooldown,
+      size: draft.size,
+      age: draft.age,
       lore: draft.lore.map((l) => l.trim()).filter(Boolean),
       abilities: draft.abilities.map((a) => a.trim()).filter(Boolean),
       ultimate: draft.ultimate.trim() || null,
@@ -214,7 +218,7 @@ function ChampSheet({
             ))}
           </fieldset>
         ))}
-        {(['damage', 'gender'] as const).map((trait) => (
+        {(['damage', 'gender', 'size', 'age'] as const).map((trait) => (
           <fieldset key={trait} className="champ-sheet__chips">
             <legend>{TRAIT_NAMES[trait]}</legend>
             {TRAIT_VALUES[trait].map((v) => (
@@ -242,8 +246,8 @@ function ChampSheet({
           />
         </label>
         {number('difficulty', "Difficulty (Riot's 1 to 10)", 1, 10)}
-        {number('attack_range', 'Attack range', 1, 2000)}
-        {number('move_speed', 'Move speed', 1, 1000)}
+        {number('skins', 'Skins (no chromas)', 0, 500)}
+        {number('ult_cooldown', 'Ultimate cooldown at rank 1 (seconds, 0 for none)', 0, 1000)}
         {draft.abilities.map((name, i) => (
           <label key={`a${i}`} className="field">
             <span>Ability {i + 1}</span>
