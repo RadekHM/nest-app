@@ -55,10 +55,53 @@ export function Replay({ strokes, label = 'The drawing' }: { strokes: Stroke[]; 
   )
 }
 
-/** A drawing shown whole, without the time-lapse: for the Sketchbook's pages. */
+// Pictures waiting to be painted, a few per screen refresh, so scrolling and
+// tapping stay smooth while a page of thumbnails fills in.
+const waiting: (() => unknown)[] = []
+let painting = false
+
+function soon(job: () => unknown) {
+  waiting.push(job)
+  if (painting) return
+  if (typeof requestAnimationFrame === 'undefined') {
+    while (waiting.length) waiting.shift()!()
+    return
+  }
+  painting = true
+  const run = () => {
+    const start = performance.now()
+    while (waiting.length && performance.now() - start < 12) waiting.shift()!()
+    if (waiting.length) requestAnimationFrame(run)
+    else painting = false
+  }
+  requestAnimationFrame(run)
+}
+
+/**
+ * A drawing shown whole, without the time-lapse: for the Sketchbook's pages.
+ * It's only painted once it scrolls near the screen, so a Sketchbook full of
+ * drawings opens at once instead of painting every page first.
+ */
 export function Still({ strokes, label }: { strokes: Stroke[]; label: string }) {
-  const { wrapRef, canvasRef, draw } = usePaper()
-  useEffect(() => draw(strokes), [strokes, draw])
+  const { wrapRef, canvasRef, draw } = usePaper({ keep: false })
+  const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined')
+  useEffect(() => {
+    const wrap = wrapRef.current
+    if (near || !wrap) return
+    const watcher = new IntersectionObserver((seen) => {
+      if (seen.some((e) => e.isIntersecting)) setNear(true)
+    }, { rootMargin: '300px 0px' })
+    watcher.observe(wrap)
+    return () => watcher.disconnect()
+  }, [near, wrapRef])
+  useEffect(() => {
+    if (!near) return
+    let alive = true
+    soon(() => alive && draw(strokes))
+    return () => {
+      alive = false
+    }
+  }, [near, strokes, draw])
   return (
     <div className="paper paper--small" ref={wrapRef}>
       <canvas ref={canvasRef} className="paper__canvas" role="img" aria-label={label} />

@@ -11,8 +11,9 @@ import { paint, paintStroke, type Stroke } from '../../lib/doodle'
  * kept as a ready picture. When the next drawing only adds to it (a finished
  * stroke, the replay moving on, the stroke under the finger growing), just
  * the new strokes are painted onto that picture, and the last one on top.
+ * With `keep` off (a still picture), it just paints.
  */
-export function usePaper() {
+export function usePaper({ keep = true }: { keep?: boolean } = {}) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const last = useRef<Stroke[]>([])
@@ -27,6 +28,12 @@ export function usePaper() {
     const ctx = canvas?.getContext?.('2d')
     if (!canvas || !ctx) return
     const size = canvas.width
+    if (!keep) {
+      // A still picture: no ready copy to keep, which saves memory when
+      // there are dozens on the screen.
+      paint(ctx, strokes, size)
+      return
+    }
     const copy = (kept.current ??= document.createElement('canvas'))
     const copyCtx = copy.getContext('2d')
     if (!copyCtx) {
@@ -36,7 +43,7 @@ export function usePaper() {
     const base = strokes.slice(0, -1)
     const had = keptStrokes.current
     if (had && copy.width === size && had.length <= base.length && had.every((s, i) => s === base[i])) {
-      for (let i = had.length; i < base.length; i++) paintStroke(copyCtx, base[i], size)
+      for (let i = had.length; i < base.length; i++) paintStroke(copyCtx, base[i], size, base[i].b === 'fill' ? base.slice(0, i) : undefined)
     } else {
       copy.width = size
       copy.height = size
@@ -48,10 +55,10 @@ export function usePaper() {
     ctx.globalAlpha = 1
     ctx.clearRect(0, 0, size, size)
     ctx.drawImage(copy, 0, 0)
-    if (strokes.length) paintStroke(ctx, strokes[strokes.length - 1], size)
+    if (strokes.length) paintStroke(ctx, strokes[strokes.length - 1], size, base)
     ctx.globalCompositeOperation = 'source-over'
     ctx.globalAlpha = 1
-  }, [])
+  }, [keep])
 
   /** The finished strokes with the stroke under the finger on top. */
   const drawLive = useCallback(

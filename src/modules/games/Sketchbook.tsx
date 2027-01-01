@@ -7,18 +7,36 @@ import { GamePage } from './GamePage'
 import { gamesRoute } from './nav'
 import { Replay, Still } from './Replay'
 
+// The pages from the last time the Sketchbook was open. A sent drawing never
+// changes, so coming back shows them at once, and keeps the same drawings
+// (and the fills already worked out for them) while a fresh list loads.
+let lastPages: SketchbookPage[] | null = null
+
+/** The fresh list, keeping the pages we already had. */
+function merge(fresh: SketchbookPage[], old: SketchbookPage[] | null): SketchbookPage[] {
+  if (!old) return fresh
+  const byRound = new Map(old.map((p) => [p.round_id, p]))
+  return fresh.map((p) => {
+    const had = byRound.get(p.round_id)
+    return had && had.strokes.length === p.strokes.length ? { ...p, strokes: had.strokes } : p
+  })
+}
+
 const RESULT: Record<SketchbookPage['state'], string> = { won: 'Guessed', lost: 'Not guessed', missed: 'Ran out of day' }
 
 /** Every drawing we've sent, newest first. Tap one to watch it again. */
 export function Sketchbook({ pageId, go }: { pageId?: string; go: (to: Route) => void }) {
   const { api, data } = useReady()
-  const [pages, setPages] = useState<SketchbookPage[] | null>(null)
+  const [pages, setPages] = useState<SketchbookPage[] | null>(lastPages)
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     let alive = true
     api.sketchbook().then(
-      (p) => alive && setPages(p),
+      (p) => {
+        lastPages = merge(p, lastPages)
+        if (alive) setPages(lastPages)
+      },
       () => alive && setFailed(true),
     )
     return () => {
