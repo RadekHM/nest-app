@@ -4,8 +4,9 @@ import { isAuthRetryableFetchError, type PostgrestError, type Session } from '@s
 import type { Bird } from './birds'
 import {
   DDRAGON,
-  abilitiesFrom,
+  champFileFrom,
   rosterFrom,
+  type ChampFile,
   type ChampGuess,
   type ChampGuessResult,
   type ChampPeriod,
@@ -831,11 +832,11 @@ export const api = {
     return rosterFrom(await res.json())
   },
 
-  /** A champion's own Data Dragon file, for their ability names. */
-  async ddragonAbilities(version: string, id: string): Promise<{ abilities: string[]; ultimate?: string }> {
+  /** A champion's own Data Dragon file: ability names, ultimate cooldown, skins. */
+  async ddragonChampion(version: string, id: string): Promise<ChampFile> {
     const res = await fetch(`${DDRAGON}/cdn/${version}/data/en_US/champion/${encodeURIComponent(id)}.json`)
     if (!res.ok) throw new Error(`Data Dragon answered ${res.status}`)
-    return abilitiesFrom(await res.json(), id)
+    return champFileFrom(await res.json(), id)
   },
 
   /** The tiles I picked for Daily Champ, or null for the usual eight. */

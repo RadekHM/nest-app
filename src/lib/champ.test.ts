@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import {
   DEFAULT_TILES,
-  abilitiesFrom,
+  champFileFrom,
   champMoment,
   champNorm,
   duration,
@@ -160,16 +160,16 @@ describe('Data Dragon', () => {
     expect(rosterFrom(null)).toEqual([])
   })
 
-  test("Riot's difficulty, attack range and move speed come along when they're numbers", () => {
+  test("Riot's difficulty comes along when it's a number", () => {
     expect(
       rosterFrom({
         data: {
-          Locke: { key: '805', id: 'Locke', name: 'Locke', title: 'the Ashen Exorcist', info: { difficulty: 5 }, stats: { attackrange: 125, movespeed: 340 } },
-          Odd: { key: '1', id: 'Odd', name: 'Odd', title: '', info: { difficulty: 'hard' }, stats: { movespeed: null } },
+          Locke: { key: '805', id: 'Locke', name: 'Locke', title: 'the Ashen Exorcist', info: { difficulty: 5 } },
+          Odd: { key: '1', id: 'Odd', name: 'Odd', title: '', info: { difficulty: 'hard' } },
         },
       }),
     ).toEqual([
-      { key: '805', id: 'Locke', name: 'Locke', title: 'the Ashen Exorcist', difficulty: 5, attack_range: 125, move_speed: 340 },
+      { key: '805', id: 'Locke', name: 'Locke', title: 'the Ashen Exorcist', difficulty: 5 },
       { key: '1', id: 'Odd', name: 'Odd', title: '' },
     ])
   })
@@ -183,12 +183,29 @@ describe('Data Dragon', () => {
         },
       },
     }
-    expect(abilitiesFrom(file, 'Locke')).toEqual({
+    expect(champFileFrom(file, 'Locke')).toEqual({
       abilities: ['Silver Stake', 'Ritual Nails', 'Soul Ignition', 'Ashen Pursuit'],
       ultimate: 'Purgatory',
     })
-    expect(abilitiesFrom({ data: {} }, 'Locke')).toEqual({ abilities: [] })
-    expect(abilitiesFrom(null, 'Locke')).toEqual({ abilities: [] })
+    expect(champFileFrom({ data: {} }, 'Locke')).toEqual({ abilities: [] })
+    expect(champFileFrom(null, 'Locke')).toEqual({ abilities: [] })
+  })
+
+  test('skins leave out the default look and chromas; the ultimate cooldown is rank 1, rounded', () => {
+    const file = {
+      data: {
+        Teemo: {
+          passive: { name: 'Guerrilla Warfare' },
+          spells: [{ name: 'Blinding Dart' }, { name: 'Move Quick' }, { name: 'Toxic Shot' }, { name: 'Noxious Trap', cooldown: [0.25, 0.25, 0.25] }],
+          skins: [{ num: 0 }, { num: 1 }, { num: 2 }, { num: 3, parentSkin: 2 }, { num: 4 }],
+        },
+        Ahri: { spells: [{}, {}, {}, { name: 'Spirit Rush', cooldown: [140, 115, 90] }], skins: [{ num: 0 }] },
+        Odd: { spells: [{}, {}, {}, { cooldown: ['soon'] }], skins: 'many' },
+      },
+    }
+    expect(champFileFrom(file, 'Teemo')).toMatchObject({ skins: 3, ult_cooldown: 0 })
+    expect(champFileFrom(file, 'Ahri')).toMatchObject({ skins: 0, ult_cooldown: 140, ultimate: 'Spirit Rush' })
+    expect(champFileFrom(file, 'Odd')).toEqual({ abilities: [] })
   })
 })
 
@@ -201,7 +218,7 @@ describe('picking the tiles', () => {
   })
 
   test('a pick keeps its order, drops repeats and unknowns, and stops at eight', () => {
-    expect(tileChoice(['move_speed', 'regions', 'move_speed', 'nope', 'gender'])).toEqual(['move_speed', 'regions', 'gender'])
+    expect(tileChoice(['skins', 'regions', 'skins', 'move_speed', 'gender'])).toEqual(['skins', 'regions', 'gender'])
     expect(
       tileChoice(['positions', 'classes', 'damage', 'species', 'ranges', 'resources', 'gender', 'release_year', 'regions']),
     ).toHaveLength(8)
@@ -221,7 +238,11 @@ describe('picking the tiles', () => {
   })
 
   test('numbers say which way the answer is', () => {
-    expect(tileLabel({ trait: 'move_speed', value: 330, match: 'none', arrow: 'higher' })).toBe('Move speed: 330, not it, the answer is higher')
+    expect(tileLabel({ trait: 'skins', value: 14, match: 'none', arrow: 'higher' })).toBe('Skins: 14, not it, the answer is higher')
+    expect(tileLabel({ trait: 'size', value: 'Small', match: 'none', arrow: 'bigger' })).toBe('Size: Small, not it, the answer is bigger')
+    expect(tileLabel({ trait: 'age', value: 'Ancient', match: 'none', arrow: 'younger' })).toBe('Age: Ancient, not it, the answer is younger')
+    expect(tileText({ trait: 'ult_cooldown', value: 120, match: 'exact' })).toBe('120 s')
+    expect(tileText({ trait: 'ult_cooldown', value: 0, match: 'none', arrow: 'higher' })).toBe('None')
     expect(tileLabel({ trait: 'difficulty', value: 7, match: 'none', arrow: 'lower' })).toBe('Difficulty: 7, not it, the answer is lower')
   })
 })
