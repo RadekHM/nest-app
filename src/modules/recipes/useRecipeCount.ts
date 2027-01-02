@@ -9,7 +9,7 @@ const savedCount = () => bookOrder(savedBook.book().recipes).length
 /** How many recipes are in the book. */
 export function useRecipeCount(): number {
   const { api } = useReady()
-  const fetch = useCallback(() => api.recipeBook().then((book) => bookOrder(book.recipes).length), [api])
+  const fetch = useCallback(() => api.recipeCount(), [api])
   return useLatest(savedCount, fetch)
 }
 

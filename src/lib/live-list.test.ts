@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { itemRow, LIST_ID } from '../test/fakeApi'
-import { applyOp, flush, SendError, upsertRow, visible, type ListOp } from './live-list'
+import { applyOp, applySent, fitting, upsertRow, visible, type ListOp } from './live-list'
 
 const NOW = '2026-11-28T18:00:00.000Z'
 const ME = 'u-radek'
@@ -56,38 +56,31 @@ describe('changes show straight away', () => {
   })
 })
 
-describe('sending the outbox', () => {
-  const ops: ListOp[] = [
-    { kind: 'remove', id: '1' },
-    { kind: 'remove', id: '2' },
-    { kind: 'remove', id: '3' },
-  ]
+test('long names and notes are cut by whole characters', () => {
+  expect(fitting({ name: `${'🐣'.repeat(90)}`, note: 'n'.repeat(300) })).toEqual({ name: '🐣'.repeat(80), note: 'n'.repeat(200) })
+  expect(fitting({ name: ' Milk ', note: null })).toEqual({ name: 'Milk', note: null })
+  expect(fitting({})).toEqual({})
+})
 
-  test('sends everything in order', async () => {
-    const sent: string[] = []
-    const result = await flush(ops, async (op) => void sent.push((op as { id: string }).id))
-    expect(sent).toEqual(['1', '2', '3'])
-    expect(result).toEqual({ waiting: [], refused: [] })
+describe('news that arrives late', () => {
+  const at = (time: string, got: number) => itemRow('Milk', { quantity: 3, got, updated_at: `2026-11-28T18:00:${time}+00:00` })
+
+  test('an older live update never undoes a newer one', () => {
+    const rows = upsertRow([at('05.2', 3)], at('04.9', 1))
+    expect(rows[0].got).toBe(3)
+    expect(upsertRow(rows, at('06', 0))[0].got).toBe(0)
   })
 
-  test('stops at the first change that has no signal, and keeps the rest', async () => {
-    const result = await flush(ops, async (op) => {
-      if ((op as { id: string }).id === '2') throw new SendError('Failed to fetch', true)
-    })
-    expect(result.waiting).toEqual(ops.slice(1))
+  test('a sent change gets the time from the server, not from this phone', () => {
+    const op: ListOp = { kind: 'change', id: 'item-milk', patch: { got: 2 } }
+    const rows = applySent([at('01', 1)], op, ME, '2026-11-28T18:00:03Z')
+    expect(rows[0]).toMatchObject({ got: 2, updated_at: '2026-11-28T18:00:03Z' })
+    expect(applySent([at('01', 1)], op, ME)[0].updated_at).toBe(at('01', 1).updated_at)
   })
 
-  test('drops a change the server refuses and carries on', async () => {
-    const result = await flush(ops, async (op) => {
-      if ((op as { id: string }).id === '2') throw new SendError('not allowed', false)
-    })
-    expect(result).toEqual({ waiting: [], refused: [ops[1]] })
-  })
-
-  test('treats an unexpected error as no signal, to be safe', async () => {
-    const result = await flush(ops, async () => {
-      throw new Error('boom')
-    })
-    expect(result.waiting).toEqual(ops)
+  test('a sent change steps aside when the live update was quicker', () => {
+    const op: ListOp = { kind: 'change', id: 'item-milk', patch: { got: 2 } }
+    const rows = [at('09', 3)]
+    expect(applySent(rows, op, ME, '2026-11-28T18:00:03Z')).toBe(rows)
   })
 })

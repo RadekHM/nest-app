@@ -562,6 +562,10 @@ export function fakeApi(opts: Options = {}) {
       if (list.offline) throw new Error('offline')
       return list.items.filter((i) => i.list_id === listId).map((i) => ({ ...i }))
     }),
+    openItems: vi.fn(async (listId: string) => {
+      if (list.offline) throw new Error('offline')
+      return list.items.filter((i) => i.list_id === listId && !i.done_at).map((i) => ({ ...i }))
+    }),
     shoppingLists: vi.fn(async () => list.shopping.map((l) => ({ ...l }))),
     createShoppingList: vi.fn(async (_hh: string, id: string, name: string) => {
       list.shopping.push({ id, name })
@@ -602,6 +606,7 @@ export function fakeApi(opts: Options = {}) {
       if (list.offline) throw new SendError('Failed to fetch', true)
       list.sent.push(op)
       list.items = applyOp(list.items, op, me.id)
+      return op.kind === 'change' ? list.items.find((i) => i.id === op.id)?.updated_at : undefined
     }),
     subscribeList: vi.fn((_listId: string, _userId: string, handlers: LiveHandlers) => {
       list.live = handlers
@@ -617,10 +622,15 @@ export function fakeApi(opts: Options = {}) {
       if (book.offline) throw new Error('offline')
       return structuredClone({ ...book.data, recipes: book.data.recipes.filter((r) => !r.archived_at) })
     }),
+    recipeCount: vi.fn(async () => {
+      if (book.offline) throw new Error('offline')
+      return book.data.recipes.filter((r) => !r.archived_at).length
+    }),
     sendBookOp: vi.fn(async (op: BookOp) => {
       if (book.offline) throw new SendError('Failed to fetch', true)
       book.sent.push(op)
       book.data = applyBookOp(book.data, op, me.id)
+      return op.kind === 'update' ? book.data.recipes.find((r) => r.id === op.id)?.updated_at : undefined
     }),
     subscribeBook: vi.fn((handlers: BookHandlers) => {
       book.live = handlers

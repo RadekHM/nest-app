@@ -84,6 +84,21 @@ describe('the grocery list', () => {
     expect(await screen.findByText('All done!')).toBeInTheDocument()
   })
 
+  test('ticking the last two right after each other hatches it too', async () => {
+    open([itemRow('Bread', { section: 'bread' }), itemRow('Salt')])
+    fireEvent.click(await screen.findByRole('button', { name: 'Tick Bread' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tick Salt' }))
+    expect(await screen.findByText('All done!')).toBeInTheDocument()
+  })
+
+  test('removing the last thing is no reason to celebrate', async () => {
+    open([itemRow('Bread', { section: 'bread' })])
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Bread' }))
+    fireEvent.click(screen.getByRole('button', { name: /Remove/ }))
+    expect(await screen.findByText('Nothing to get right now')).toBeInTheDocument()
+    expect(screen.queryByText('All done!')).not.toBeInTheDocument()
+  })
+
   test('done shopping keeps the rest for next time, and can be undone', async () => {
     const { list } = open([itemRow('Milk', { quantity: 3, got: 2, section: 'dairy' }), itemRow('Bread', { got: 1, section: 'bread' })])
     fireEvent.click(await screen.findByRole('button', { name: 'Done shopping' }))
@@ -144,6 +159,14 @@ describe('the grocery list', () => {
     expect(await screen.findByText('Nothing to buy')).toBeInTheDocument()
     expect(screen.getByText('Nothing to get right now')).toBeInTheDocument()
   })
+})
+
+test('without signal, the usuals come from last time', async () => {
+  const coffee = { name_key: 'coffee', name: 'Coffee', section: 'dry_goods', times_added: 4, last_added_at: '2026-11-20T10:00:00Z', usually_at_home: false }
+  window.localStorage.setItem('nest.groceries.memory', JSON.stringify([coffee]))
+  const fake = open()
+  vi.mocked(fake.api.groceryMemory).mockRejectedValue(new Error('offline'))
+  expect(await screen.findByRole('button', { name: 'Add Coffee' })).toBeInTheDocument()
 })
 
 describe('Everything', () => {

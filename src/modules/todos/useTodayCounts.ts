@@ -21,7 +21,7 @@ export function useTodayCounts(): Counts | null {
     () =>
       api
         .todoList()
-        .then((list) => api.listItems(list.id))
+        .then((list) => api.openItems(list.id))
         .then((items) => todayCounts(items, dayOf())),
     [api],
   )

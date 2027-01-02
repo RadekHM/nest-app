@@ -329,8 +329,13 @@ export const api = {
     const { data, error } = await supabase.from('devices').select('name').eq('session_id', sessionId).maybeSingle()
     if (error) throw error
     if (data) {
-      // Remember when this phone was last opened (best effort).
-      void supabase.from('devices').update({ last_seen_at: new Date().toISOString() }).eq('session_id', sessionId)
+      // Remember when this phone was last opened (best effort). Nothing is
+      // sent until something waits for the answer, hence the then().
+      supabase
+        .from('devices')
+        .update({ last_seen_at: new Date().toISOString() })
+        .eq('session_id', sessionId)
+        .then(undefined, () => undefined)
     }
     return data?.name ?? null
   },
@@ -396,12 +401,10 @@ export const api = {
 
   /** How many things are still to get on each of these lists. */
   async countsToGet(listIds: string[]): Promise<Record<string, number>> {
-    const { data, error } = await supabase.from('list_items').select('list_id, quantity, got').in('list_id', listIds)
+    const { data, error } = await supabase.from('list_items').select('list_id').in('list_id', listIds).is('done_at', null)
     if (error) throw error
     const counts: Record<string, number> = Object.fromEntries(listIds.map((id) => [id, 0]))
-    for (const row of data as { list_id: string; quantity: number; got: number }[]) {
-      if (row.got < row.quantity) counts[row.list_id] = (counts[row.list_id] ?? 0) + 1
-    }
+    for (const row of data as { list_id: string }[]) counts[row.list_id] = (counts[row.list_id] ?? 0) + 1
     return counts
   },
 
@@ -425,8 +428,31 @@ export const api = {
     return listOfKind('gifts')
   },
 
+  /**
+   * Everything on a list, oldest first. Done jobs and bought things are kept
+   * for good, and the server sends at most 1000 rows: so ask for what's open
+   * first and then the latest done, and only ever miss the oldest done ones.
+   */
   async listItems(listId: string): Promise<ListItem[]> {
-    const { data, error } = await supabase.from('list_items').select(ITEM_COLUMNS).eq('list_id', listId).order('created_at')
+    const { data, error } = await supabase
+      .from('list_items')
+      .select(ITEM_COLUMNS)
+      .eq('list_id', listId)
+      .order('done_at', { ascending: false, nullsFirst: true })
+      .order('created_at', { ascending: false })
+      .limit(1000)
+    if (error) throw error
+    return (data as unknown[]).map(itemFrom).sort((a, b) => a.created_at.localeCompare(b.created_at))
+  },
+
+  /** What's still open on a list, for a quick count. */
+  async openItems(listId: string): Promise<ListItem[]> {
+    const { data, error } = await supabase
+      .from('list_items')
+      .select(ITEM_COLUMNS)
+      .eq('list_id', listId)
+      .is('done_at', null)
+      .order('created_at')
     if (error) throw error
     return (data as unknown[]).map(itemFrom)
   },
@@ -459,9 +485,13 @@ export const api = {
     if (error) throw error
   },
 
-  /** Sends one change from the outbox. Throws a SendError that says whether to try again. */
-  async sendListOp(op: ListOp): Promise<void> {
+  /**
+   * Sends one change from the outbox, and answers with the server's time for
+   * an edit. Throws a SendError that says whether to try again.
+   */
+  async sendListOp(op: ListOp): Promise<string | void> {
     let error: PostgrestError | null
+    let saved: { updated_at: string }[] | null = null
     switch (op.kind) {
       case 'add':
         ;({ error } = await supabase.from('list_items').insert(op.item))
@@ -469,7 +499,7 @@ export const api = {
         if (error?.code === '23505') error = null
         break
       case 'change':
-        ;({ error } = await supabase.from('list_items').update(op.patch).eq('id', op.id))
+        ;({ data: saved, error } = await supabase.from('list_items').update(op.patch).eq('id', op.id).select('updated_at'))
         break
       case 'remove':
         ;({ error } = await supabase.from('list_items').delete().eq('id', op.id))
@@ -479,6 +509,7 @@ export const api = {
         break
     }
     if (error) throw sendError(error)
+    return saved?.[0]?.updated_at
   },
 
   /**
@@ -886,16 +917,27 @@ export const api = {
     return { recipes: recipes.data as Recipe[], hearts: hearts.data as Heart[], cooked: cooked.data as Cooked[] }
   },
 
-  /** Sends one change from the recipe outbox. Throws a SendError that says whether to try again. */
-  async sendBookOp(op: BookOp): Promise<void> {
+  /** How many recipes are in the book, without fetching them all. */
+  async recipeCount(): Promise<number> {
+    const { count, error } = await supabase.from('recipes').select('id', { count: 'exact', head: true }).is('archived_at', null)
+    if (error) throw error
+    return count ?? 0
+  },
+
+  /**
+   * Sends one change from the recipe outbox, and answers with the server's
+   * time for an edit. Throws a SendError that says whether to try again.
+   */
+  async sendBookOp(op: BookOp): Promise<string | void> {
     let error: PostgrestError | null
+    let saved: { updated_at: string }[] | null = null
     switch (op.kind) {
       case 'create':
         ;({ error } = await supabase.from('recipes').insert(op.recipe))
         if (error?.code === '23505') error = null
         break
       case 'update':
-        ;({ error } = await supabase.from('recipes').update(op.patch).eq('id', op.id))
+        ;({ data: saved, error } = await supabase.from('recipes').update(op.patch).eq('id', op.id).select('updated_at'))
         break
       case 'heart':
         ;({ error } = await supabase.from('recipe_hearts').insert({ recipe_id: op.recipe_id }))
@@ -915,6 +957,7 @@ export const api = {
         break
     }
     if (error) throw sendError(error)
+    return saved?.[0]?.updated_at
   },
 
   /** Live updates for the recipe book. Realtime checks the security rules first. */

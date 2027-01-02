@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { BirdAvatar } from '../../components/birds'
 import { HatchingChick } from '../../components/HatchingChick'
 import { TickBurst } from '../../components/TickBurst'
@@ -67,6 +67,16 @@ function GroceryList({
   const anyFound = list.items.some((i) => i.got > 0)
   const remembered = useMemo(() => new Map(memory.map((m) => [m.name_key, m.section])), [memory])
 
+  // The chick hatches when a tick of mine empties the list. Looked at after the
+  // list has changed, so the last two ticked in one go count too, and before
+  // the next tick can come in (hence the layout effect).
+  const ticked = useRef(false)
+  const left = toGet.length
+  useLayoutEffect(() => {
+    if (ticked.current && left === 0) setHatching(true)
+    ticked.current = false
+  }, [list.items, left])
+
   const addEntry = (typed: string, section?: Section) => {
     const entry = parseEntry(typed)
     if (!entry) return
@@ -88,9 +98,8 @@ function GroceryList({
   }
 
   const tick = (item: ListItem) => {
-    const completes = item.got + 1 >= item.quantity
+    ticked.current = true
     list.change(item.id, { got: item.got + 1 })
-    if (completes && toGet.length === 1) setHatching(true)
   }
 
   const untick = (item: ListItem) => list.change(item.id, { got: Math.max(item.got - 1, 0) })
@@ -98,7 +107,6 @@ function GroceryList({
   const finish = () => {
     const before = list.items.filter((i) => i.got > 0)
     list.finish()
-    const left = toGet.length
     toast(left ? `Shopping done! ${left} left for next time` : 'Shopping done!', {
       action: { label: 'Undo', onClick: () => list.restore(before) },
     })
@@ -297,7 +305,10 @@ function Row({
     // The last tick lets the burst play before the item moves to the basket.
     if (item.got + 1 >= item.quantity) {
       setClosing(true)
-      window.setTimeout(onTick, 320)
+      window.setTimeout(() => {
+        onTick()
+        setClosing(false)
+      }, 320)
     } else onTick()
   }
 

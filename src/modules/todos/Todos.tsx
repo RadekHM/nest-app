@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { BirdAvatar } from '../../components/birds'
 import { TickBurst } from '../../components/TickBurst'
 import type { Profile } from '../../lib/api'
@@ -76,6 +76,15 @@ function TodoList({ listId }: { listId: string }) {
   const done = groups.find((g) => g.key === 'done')
   const dueNow = groups.filter((g) => g.key === 'late' || g.key === 'today').reduce((n, g) => n + g.jobs.length, 0)
 
+  // The worm bird comes when a tick of mine was the last job for today. Looked
+  // at after the list has changed, so the last two ticked in one go count too,
+  // and before the next tick can come in (hence the layout effect).
+  const ticked = useRef(false)
+  useLayoutEffect(() => {
+    if (ticked.current && dueNow === 0) setCelebrate(true)
+    ticked.current = false
+  }, [list.items, dueNow])
+
   const flipMine = (on: boolean) => {
     setMine(on)
     writeLocal(MINE_KEY, on ? '1' : null)
@@ -92,7 +101,7 @@ function TodoList({ listId }: { listId: string }) {
     } else {
       toast(`${job.name}: done`, undoIt)
     }
-    if ((group === 'today' || group === 'late') && dueNow === 1) setCelebrate(true)
+    ticked.current = group === 'today' || group === 'late'
   }
 
   const untick = (job: ListItem) => list.change(job.id, { got: 0 })

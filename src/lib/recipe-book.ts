@@ -3,7 +3,7 @@
 // with changes still waiting in the outbox applied on top. Ids are made on
 // the phone, so sending a "create" twice does no harm.
 import type { IngredientLine, YieldUnit } from './recipes'
-import { readJson } from './live-list'
+import { isBefore, LONG_AGO, readJson } from './live-list'
 import { writeLocal } from './storage'
 
 export interface Recipe {
@@ -109,8 +109,32 @@ export function visibleBook(server: Book, pending: BookOp[], me: string): Book {
   return pending.reduce((book, op) => applyBookOp(book, op, me), server)
 }
 
-/** Puts a row from a live event in place (or takes an archived recipe out). */
+/**
+ * The server's book after it accepted one of our changes, with the server's
+ * own time for it (see applySent in live-list.ts).
+ */
+export function bookSent(book: Book, op: BookOp, me: string, savedAt?: string): Book {
+  const had = new Map(book.recipes.map((r) => [r.id, r.updated_at]))
+  const at = op.kind === 'update' ? had.get(op.id) : undefined
+  if (savedAt && at && !isBefore(at, savedAt)) return book
+  const next = applyBookOp(book, op, me)
+  if (next.recipes === book.recipes) return next
+  return {
+    ...next,
+    recipes: next.recipes.map((r) => ({
+      ...r,
+      updated_at: (op.kind === 'update' && op.id === r.id && savedAt) || (had.get(r.id) ?? LONG_AGO),
+    })),
+  }
+}
+
+/**
+ * Puts a row from a live event in place (or takes an archived recipe out),
+ * unless what we have is newer.
+ */
 export function upsertRecipe(book: Book, row: Recipe): Book {
+  const mine = book.recipes.find((r) => r.id === row.id)
+  if (mine && isBefore(row.updated_at, mine.updated_at)) return book
   const others = book.recipes.filter((r) => r.id !== row.id)
   if (row.archived_at) return { ...book, recipes: others }
   const at = book.recipes.findIndex((r) => r.id === row.id)

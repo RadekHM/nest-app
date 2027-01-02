@@ -134,6 +134,20 @@ export type ListOp =
   | { kind: 'remove'; id: string }
   | { kind: 'finish'; list_id: string }
 
+const NAME_MAX = 80
+const NOTE_MAX = 200
+
+/** Cuts a name or note to what the database takes, so a long one isn't refused. */
+export function fitting<T extends { name?: string; note?: string | null }>(fields: T): T {
+  // By whole characters: cutting an emoji in half makes the text unreadable.
+  const cut = (text: string, max: number) => (text.length <= max ? text : Array.from(text).slice(0, max).join('').trimEnd())
+  return {
+    ...fields,
+    ...(fields.name !== undefined && { name: cut(fields.name.trim(), NAME_MAX) }),
+    ...(fields.note && { note: cut(fields.note, NOTE_MAX) }),
+  }
+}
+
 /** Why a send failed: `offline` waits and tries again, anything else is dropped. */
 export class SendError extends Error {
   readonly offline: boolean
@@ -194,10 +208,37 @@ export function visible(server: ListItem[], pending: ListOp[], me: string | null
   return pending.reduce((items, op) => applyOp(items, op, me), server)
 }
 
-/** Puts a row from the server (a fetch or a live event) in place. */
+/** True when `a` is an earlier moment than `b`, however each is written. */
+export const isBefore = (a: string, b: string) => Date.parse(a) < Date.parse(b)
+
+/** Stands in for "don't know": anything the server says is newer. */
+export const LONG_AGO = '1970-01-01T00:00:00Z'
+
+/**
+ * The server's rows after it accepted one of our changes. `savedAt` is the
+ * server's own time for it. Rows never get the phone's time here, so a live
+ * update that's older than what we have can be recognised, whatever this
+ * phone's clock says.
+ */
+export function applySent(items: ListItem[], op: ListOp, me: string | null, savedAt?: string): ListItem[] {
+  const had = new Map(items.map((i) => [i.id, i.updated_at]))
+  const at = op.kind === 'change' ? had.get(op.id) : undefined
+  // The live update was quicker, and may hold something newer still.
+  if (savedAt && at && !isBefore(at, savedAt)) return items
+  return applyOp(items, op, me).map((i) => ({
+    ...i,
+    updated_at: (op.kind === 'change' && op.id === i.id && savedAt) || (had.get(i.id) ?? LONG_AGO),
+  }))
+}
+
+/**
+ * Puts a live row from the server in place, unless what we have is newer:
+ * after three quick ticks, the news of the first one arrives last.
+ */
 export function upsertRow(items: ListItem[], row: ListItem): ListItem[] {
   const at = items.findIndex((i) => i.id === row.id)
   if (at === -1) return [...items, row]
+  if (isBefore(row.updated_at, items[at].updated_at)) return items
   const next = items.slice()
   next[at] = row
   return next
@@ -223,24 +264,4 @@ export const saved = {
   setOutbox: (listId: string, ops: ListOp[]) => writeLocal(outboxKey(listId), ops.length ? JSON.stringify(ops) : null),
   items: (listId: string) => readJson<ListItem[]>(cacheKey(listId), []),
   setItems: (listId: string, items: ListItem[]) => writeLocal(cacheKey(listId), JSON.stringify(items)),
-}
-
-/**
- * Sends waiting changes in order until one can't go for lack of signal.
- * Returns what is still waiting and what the server refused.
- */
-export async function flush<Op = ListOp>(
-  ops: Op[],
-  send: (op: Op) => Promise<void>,
-): Promise<{ waiting: Op[]; refused: Op[] }> {
-  const refused: Op[] = []
-  for (let i = 0; i < ops.length; i++) {
-    try {
-      await send(ops[i])
-    } catch (e) {
-      if (e instanceof SendError && !e.offline) refused.push(ops[i])
-      else return { waiting: ops.slice(i), refused }
-    }
-  }
-  return { waiting: [], refused }
 }

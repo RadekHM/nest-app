@@ -58,7 +58,10 @@ export function TickCard({
           onClick={() => {
             setTicked(true)
             // A moment to see the tick before the card slides off to Bought.
-            window.setTimeout(onBought, TICK_MS)
+            window.setTimeout(() => {
+              onBought()
+              setTicked(false)
+            }, TICK_MS)
           }}
         >
           <TickIcon />
