@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import type { Bird } from '../lib/birds'
+import type { Sky } from './sky'
 
 /** What a module's piece shows without opening it. */
 export interface News {
@@ -8,32 +10,52 @@ export interface News {
   words?: string
 }
 
-export interface ArtProps {
-  colour: string
-  count: number
+/** What's going on around the furniture. */
+export interface Scene {
+  now: Date
+  sky: Sky
+  winter: boolean
+  birds: Bird[]
 }
 
-/**
- * Something that stands in the room. A piece is drawn around (0, 0), the
- * middle of its bottom edge, and x and y say where in the room that point is
- * (the room is 400 wide; see Room.tsx).
- */
-export interface Piece {
-  name: string
-  Art: (props: ArtProps) => ReactNode
+export interface ArtProps {
+  /** The main colour, and the one for its second part (a cushion, a rim). */
   colour: string
+  accent: string
+  count: number
+  scene: Scene
+  /** For what hangs from the ceiling: how long its cord is. */
+  cord?: number
+}
+
+export type Shelf = 'little' | 'furniture' | 'looks' | 'walls' | 'floors'
+
+/**
+ * Something that stands in the room. Its drawing goes around (0, 0), the
+ * middle of its bottom edge, and x and y say where that point starts out
+ * (the room is 400 wide; see view.ts).
+ */
+export interface Thing {
+  /** The key in the database's price list (shop_items). */
+  key: string
+  name: string
+  note?: string
+  shelf: Shelf
+  zone: 'floor' | 'rug' | 'wall' | 'ceiling'
+  Art: (props: ArtProps) => ReactNode
+  /** The colours to pick from, for each part that can be painted. The first is what it comes in. */
+  colours: [main: string[], accent?: string[]]
   w: number
   h: number
   x: number
   y: number
-  /** Where a bird's feet can land on it, seen from the piece's own (0, 0). */
+  /**
+   * Things with the same spot take each other's place. A spot is a module's
+   * key (the thing opens that module), 'us' or 'window'.
+   */
+  spot?: string
+  /** Where a bird's feet can land on it, seen from its own (0, 0). */
   perches?: [number, number][]
   /** The light it gives after dark: where from, and how far. */
   glow?: { x: number; y: number; r: number }
-}
-
-/** The piece that opens a module. Each module has one in the registry. */
-export interface ModulePiece extends Piece {
-  /** Live news for the piece. It starts from what this phone saved, so it works without signal. */
-  useNews?: () => News
 }

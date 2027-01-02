@@ -7,13 +7,13 @@ import { useReady } from '../lib/nest-context'
 import { togglePin } from '../lib/pins'
 import type { Route } from '../lib/route'
 import { useToast } from '../lib/toast-context'
-import { Room } from '../room/Room'
+import { OurRoom } from '../room/OurRoom'
 import './Home.css'
 
 /** Home is our living room: the furniture opens the modules. */
 export function Home({ go, jar }: { go: (to: Route) => void; jar: CoinJar | null }) {
   const now = useNow()
-  const { data, updateMe } = useReady()
+  const { api, data, updateMe } = useReady()
   const toast = useToast()
   const { me, members } = data
   const modules = enabledModules(data.modules)
@@ -51,7 +51,9 @@ export function Home({ go, jar }: { go: (to: Route) => void; jar: CoinJar | null
         </div>
       )}
 
-      <Room
+      <OurRoom
+        api={api}
+        jar={jar}
         modules={modules}
         birds={members.filter((m) => !m.disabled)}
         pinned={me.pinned_modules}

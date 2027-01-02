@@ -2,11 +2,13 @@
 // Supabase. It records calls and lets a test log someone in or out.
 import type { Session } from '@supabase/supabase-js'
 import { vi } from 'vitest'
-import type { AdminAction, Api, CoinHandlers, ListRow, BookHandlers, GameHandlers, ClaimOp, DeviceRow, LinkInfo, LiveHandlers, MemoryRow, NestData, Occasion, Profile, Rates, WishClaim } from '../lib/api'
+import type { AdminAction, Api, BuyAnswer, CoinHandlers, ListRow, BookHandlers, GameHandlers, ClaimOp, DeviceRow, LinkInfo, LiveHandlers, MemoryRow, NestData, Occasion, Profile, Rates, WishClaim } from '../lib/api'
 import { applyOp, NO_JOB_FIELDS, NO_WISH_FIELDS, SendError, type ListItem, type ListOp } from '../lib/live-list'
 import { applyClaimOp } from '../lib/useClaims'
 import { applyBookOp, NEW_RECIPE, type Book, type BookOp, type Recipe } from '../lib/recipe-book'
 import type { ImportRequest, ImportResult } from '../lib/recipe-import'
+import { FIRST_ROOM, priceOf, rowOf, withPaper, withThing, type LivingRoom, type Point, type ThingRow } from '../room/living'
+import { paperByKey } from '../room/papers'
 import { NO_COINS, type CoinEntry, type CoinJar } from '../lib/coins'
 import type { Stroke } from '../lib/doodle'
 import type {
@@ -120,6 +122,7 @@ interface Options {
   /** Champions only Riot has so far. */
   riotOnly?: Champion[]
   coins?: CoinJar
+  living?: Partial<LivingRoom>
 }
 
 const champion = (key: number, dd_id: string, name: string, title: string, t: Partial<Champion>): Champion => ({
@@ -443,6 +446,16 @@ export function fakeApi(opts: Options = {}) {
     earn(entry: Omit<CoinEntry, 'id'>) {
       coins.jar = { ...coins.jar, coins: coins.jar.coins + entry.coins }
       coins.live?.onEarned({ id: Date.now(), ...entry })
+    },
+  }
+
+  // Our living room. `change` is the other phone changing something.
+  const room = {
+    living: { ...FIRST_ROOM, ...opts.living } as LivingRoom,
+    live: null as (() => void) | null,
+    change(next: LivingRoom) {
+      room.living = next
+      room.live?.()
     },
   }
 
@@ -819,6 +832,41 @@ export function fakeApi(opts: Options = {}) {
         coins.live = null
       }
     }),
+    livingRoom: vi.fn(async () => structuredClone(room.living)),
+    subscribeRoom: vi.fn((onChange: () => void) => {
+      room.live = onChange
+      return () => {
+        room.live = null
+      }
+    }),
+    paperRoom: vi.fn(async (item: string, colour: string | null) => room.change(withPaper(room.living, item, colour))),
+    placeThing: vi.fn(async (row: ThingRow) => room.change(withThing(room.living, row.item, row))),
+    buyThing: vi.fn(async (item: string, at: Point): Promise<BuyAnswer> => {
+      const price = priceOf(room.living, item)
+      if (rowOf(room.living, item)) return 'ours'
+      if (price === undefined) return 'not_for_sale'
+      if (coins.jar.coins < price) return 'not_enough'
+      const row = { item, ...at, colours: [], out: true, paid: price }
+      room.change(
+        paperByKey(item)
+          ? withPaper({ ...room.living, things: [...room.living.things, row] }, item, null)
+          : withThing(room.living, item, row),
+      )
+      coins.earn({ person: me.id, reason: 'shop.bought', coins: -price })
+      return 'bought'
+    }),
+    returnThing: vi.fn(async (item: string) => {
+      const row = rowOf(room.living, item)
+      if (!row?.paid) return
+      const { living } = room
+      room.change({
+        ...living,
+        things: living.things.filter((t) => t !== row),
+        ...(living.wall === item && { wall: 'plain', wall_colour: null }),
+        ...(living.ground === item && { ground: 'planks', ground_colour: null }),
+      })
+      coins.earn({ person: me.id, reason: 'shop.returned', coins: row.paid })
+    }),
     admin: vi.fn(async (body: AdminAction): Promise<string | null> => {
       switch (body.action) {
         case 'create_user':
@@ -842,5 +890,5 @@ export function fakeApi(opts: Options = {}) {
     }),
   } satisfies Api
 
-  return { api, setSession, list, book, games, champ, coins }
+  return { api, setSession, list, book, games, champ, coins, room }
 }

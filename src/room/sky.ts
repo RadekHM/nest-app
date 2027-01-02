@@ -9,3 +9,6 @@ export function skyAt(hour: number): Sky {
 
 /** It snows outside from December to February. */
 export const isWinter = (day: Date) => [11, 0, 1].includes(day.getMonth())
+
+/** When lamps are on. */
+export const isDark = (sky: Sky) => sky === 'evening' || sky === 'night'

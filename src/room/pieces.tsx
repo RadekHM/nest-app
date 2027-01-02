@@ -1,10 +1,11 @@
-// The furniture. Each piece is a small drawing that takes a colour (and, for
-// a shortcut, how much is waiting). (0, 0) is the middle of its bottom edge.
+// The furniture that's ours from the start. Each piece is a small drawing that
+// takes its colours (and, for a shortcut, how much is waiting). (0, 0) is the
+// middle of its bottom edge.
 import { BirdArt } from '../components/birds'
-import type { Bird } from '../lib/birds'
 import { mix } from './colour'
 import { Box, Dot, Line, Oval, Shadow, Shape } from './shapes'
-import type { ArtProps } from './types'
+import { isDark } from './sky'
+import type { ArtProps, Scene } from './types'
 
 const SPINES = ['#c0563f', '#e8b04a', '#3f6b4b', '#6a8fb3', '#8c6bb0', '#d98a6a', '#f0e3c4']
 const SHELVES = [-118, -76, -34]
@@ -158,7 +159,7 @@ export function Basket({ colour, count }: ArtProps) {
   )
 }
 
-export function Gifts({ colour }: ArtProps) {
+export function Gifts({ colour, accent }: ArtProps) {
   return (
     <>
       <Shadow w={92} />
@@ -166,8 +167,8 @@ export function Gifts({ colour }: ArtProps) {
       <Box x={-46} y={-47} w={58} h={12} r={4} fill={mix(colour, -0.2)} />
       <Box x={-22} y={-47} w={10} h={47} fill="#f6e8bd" />
       <Line d="M-17-47c-16-16-22 0 0 0c16-16 22 0 0 0" ink="#f6e8bd" w={5} />
-      <Box x={10} y={-28} w={34} h={28} r={4} fill="#e8a23b" />
-      <Box x={7} y={-33} w={40} h={9} r={3} fill="#c9831f" />
+      <Box x={10} y={-28} w={34} h={28} r={4} fill={accent} />
+      <Box x={7} y={-33} w={40} h={9} r={3} fill={mix(accent, -0.15)} />
       <Box x={23} y={-33} w={7} h={33} fill="#ffffff" />
       <Line d="M26.500-33c-11-11-15 0 0 0c11-11 15 0 0 0" ink="#ffffff" w={4} />
     </>
@@ -192,18 +193,22 @@ export function PiggyBank({ colour }: ArtProps) {
   )
 }
 
-/** A photo of the two of us, as the birds we picked. */
-export function PhotoFrame({ colour, birds }: { colour: string; birds: Bird[] }) {
+/** The two of us, as the birds we picked. */
+export function Portrait({ birds }: Scene) {
   const spots = birds.length === 1 ? ['translate(-15 -48) scale(.47)'] : ['translate(-19 -48) scale(.37)', 'translate(-4 -41) scale(.37)']
+  return birds.slice(0, 2).map((bird, i) => (
+    <g key={spots[i]} transform={spots[i]}>
+      <BirdArt bird={bird} />
+    </g>
+  ))
+}
+
+export function PhotoFrame({ colour, scene }: ArtProps) {
   return (
     <>
       <Box x={-25} y={-62} w={50} h={62} r={5} fill={colour} />
       <Box x={-19} y={-56} w={38} h={50} r={2} fill="#fdf6e6" />
-      {birds.slice(0, 2).map((bird, i) => (
-        <g key={spots[i]} transform={spots[i]}>
-          <BirdArt bird={bird} />
-        </g>
-      ))}
+      <Portrait {...scene} />
       <Heart x={0} y={-52} />
     </>
   )
@@ -215,7 +220,7 @@ export const Heart = ({ x, y, size = 1 }: { x: number; y: number; size?: number 
   </g>
 )
 
-export function Sofa({ colour }: ArtProps) {
+export function Sofa({ colour, accent }: ArtProps) {
   const seat = mix(colour, 0.14)
   return (
     <>
@@ -229,27 +234,26 @@ export function Sofa({ colour }: ArtProps) {
       <Box x={-80} y={-58} w={26} h={50} r={13} fill={colour} />
       <Box x={54} y={-58} w={26} h={50} r={13} fill={colour} />
       <g transform="rotate(-12 -42 -52)">
-        <Box x={-56} y={-68} w={28} h={28} r={8} fill="#f6e8bd" />
-        <Line d="M-50-54h16" ink="#e0a52c" w={2.5} />
+        <Box x={-56} y={-68} w={28} h={28} r={8} fill={accent} />
+        <Line d="M-50-54h16" ink={mix(accent, -0.3)} w={2.5} />
       </g>
     </>
   )
 }
 
 /** Hangs from the ceiling: (0, 0) is the middle of the shade's bottom edge. */
-export function CeilingLamp({ cord, lit }: { cord: number; lit: boolean }) {
+export function CeilingLamp({ colour, scene, cord = 20 }: ArtProps) {
   return (
     <>
       <Line d={`M0-38v${-cord}`} ink="#56645b" w={2.5} />
-      <Dot x={0} y={1} r={8} fill={lit ? '#ffe7a3' : '#fdf6e6'} />
-      <Shape d="M-9-40h18c2 14 14 22 25 34 3 4 1 7-4 7h-60c-5 0-7-3-4-7 11-12 23-20 25-34z" fill="#e0b04a" />
-      <Line d="M-30-2h60" ink="#c4933a" w={3} />
+      <Dot x={0} y={1} r={8} fill={isDark(scene.sky) ? '#ffe7a3' : '#fdf6e6'} />
+      <Shape d="M-9-40h18c2 14 14 22 25 34 3 4 1 7-4 7h-60c-5 0-7-3-4-7 11-12 23-20 25-34z" fill={colour} />
+      <Line d="M-30-2h60" ink={mix(colour, -0.15)} w={3} />
     </>
   )
 }
 
-export function Rug({ colour }: ArtProps) {
-  const ring = mix(colour, 0.35)
+export function Rug({ colour, accent: ring }: ArtProps) {
   return (
     <>
       <Oval x={0} y={-26} rx={124} ry={26} fill={mix(colour, -0.16)} />

@@ -36,6 +36,9 @@ npm run build
 - `src/lib/api.ts` is the only place that talks to Supabase. Screens use
   `useNest()` / `useReady()` from `src/lib/nest-context.ts`, and tests swap
   the API for an in-memory fake (`src/test/fakeApi.ts`).
+- `src/room/` is our living room (Home). `catalog.ts` lists everything that can
+  stand in it, `papers.ts` the wallpapers and floors. Prices are in the
+  database (`shop_items`), under the same keys.
 - `src/modules/registry.tsx` lists every module once (key, name, colours,
   icon, screen). Home, the All screen and the bottom bar all read from it.
   The on/off switch for each key lives in the `household_modules` table.

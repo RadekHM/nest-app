@@ -74,7 +74,7 @@ function CoinSheet({ jar, members, onClose }: { jar: CoinJar; members: Profile[]
           <CoinIcon size={56} />
           <div>
             <h2 className="coin-sheet__sum">{coinText(jar.coins)} coins</h2>
-            <p className="coin-sheet__note">One jar for both of us. Soon we can spend it on our own living room.</p>
+            <p className="coin-sheet__note">One jar for both of us, to spend in the magpie's shop.</p>
           </div>
         </div>
 

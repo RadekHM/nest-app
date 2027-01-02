@@ -1,0 +1,160 @@
+.shop {
+  height: 90dvh;
+  gap: 12px;
+  padding-inline: 0;
+  overflow: hidden;
+}
+
+.shop__top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+}
+
+.shop__title {
+  flex: 1;
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 900;
+  line-height: 1.15;
+}
+
+.shop__coins {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 12px 8px 8px;
+  border-radius: 22px;
+  background: var(--butter);
+  color: var(--butter-ink);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.shop__shelves {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 0 16px;
+  scrollbar-width: none;
+}
+
+.shop__shelf {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 16px;
+  background: var(--surface-soft);
+  font-weight: 800;
+}
+
+.shop__shelf[aria-selected='true'] {
+  background: var(--nav);
+  color: #ffffff;
+}
+
+.shop__goods {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 16px;
+}
+
+.shop__goods .panel__label {
+  margin: 22px 0 8px;
+}
+
+.shop__empty {
+  margin: 12px 0;
+  color: var(--ink-soft);
+}
+
+.shop__close {
+  margin: 0 16px;
+}
+
+.goods {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.good {
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+.good__name {
+  margin-top: 8px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.good__note {
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  line-height: 1.25;
+}
+
+.good__buy,
+.good__out,
+.good__short {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: auto 0 0;
+  border-radius: 14px;
+  font-weight: 900;
+}
+
+.good > span:last-of-type {
+  padding-bottom: 8px;
+}
+
+.good__buy {
+  background: var(--butter);
+  color: var(--butter-ink);
+}
+
+.good__buy--ours {
+  background: var(--mint);
+  color: var(--mint-ink);
+}
+
+.good__out {
+  color: var(--ink-soft);
+}
+
+.good__short {
+  flex-wrap: wrap;
+  gap: 0 8px;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.good__short span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* A word from the shop shows over the shop. */
+body:has(.shop) .toast {
+  z-index: 30;
+}
+
+body:has(.decorate) .toast {
+  bottom: calc(var(--decorate-height) + 14px + env(safe-area-inset-bottom));
+}
