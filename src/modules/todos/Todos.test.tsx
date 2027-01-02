@@ -203,9 +203,11 @@ describe('changing a job', () => {
   })
 })
 
-describe('the Home card', () => {
+describe('Everything and the room', () => {
   test('says how many are for today and how many are late', async () => {
-    open([job('Fix the tap', { due_on: today }), job('Return the parcel', { due_on: day(-1) }), job('Paint the shed')], '#/')
+    open([job('Fix the tap', { due_on: today }), job('Return the parcel', { due_on: day(-1) }), job('Paint the shed')], '#/all')
     expect(await screen.findByText('1 for today · 1 running late')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Home' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'To-dos' })).toHaveAccessibleDescription('1 late'))
   })
 })

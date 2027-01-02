@@ -102,7 +102,7 @@ export function nextOccasion(
 
 export const nextOccasionText = (...args: Parameters<typeof nextOccasion>) => nextOccasion(...args)?.text ?? null
 
-/** The Home card's word on Gifts: "3 gifts to buy". */
+/** The word in Everything on Gifts: "3 gifts to buy". */
 export function giftsBlurb(open: number): string | null {
   return open ? `${open} ${open === 1 ? 'gift' : 'gifts'} to buy` : null
 }

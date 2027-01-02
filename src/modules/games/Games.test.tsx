@@ -250,10 +250,12 @@ describe('Run the nest', () => {
   })
 })
 
-describe('Home', () => {
-  test('the Games card says what’s waiting', async () => {
-    open('#/', { me: DIDEM, doodle: { state: 'guessing', drawer: RADEK.id } })
+describe('Everything and the room', () => {
+  test('the Games line says what’s waiting', async () => {
+    open('#/all', { me: DIDEM, doodle: { state: 'guessing', drawer: RADEK.id } })
     expect(await screen.findByText('Doodle: Radek drew something for you')).toBeInTheDocument()
     expect(await screen.findByText("Daily Champ: Guess today's champion")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Home' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Games' })).toHaveAccessibleDescription('your turn'))
   })
 })

@@ -105,12 +105,12 @@ describe('the recipe book', () => {
     expect(screen.getByText('3 recipes')).toBeInTheDocument()
   })
 
-  test('the Home card counts the recipes', async () => {
-    window.location.hash = '#/'
+  test('Everything counts the recipes', async () => {
+    window.location.hash = '#/all'
     const fake = fakeApi({ loggedIn: true, enabled: ['recipes'], book: { recipes: [LASAGNE, PANCAKES] } })
     render(<App api={fake.api} />)
-    const card = await screen.findByRole('button', { name: 'Recipes' })
-    await waitFor(() => expect(card).toHaveTextContent('2 recipes'))
+    const row = await screen.findByRole('button', { name: /^Recipes/ })
+    await waitFor(() => expect(row).toHaveTextContent('2 recipes'))
   })
 })
 

@@ -297,6 +297,11 @@ const DRAWINGS: Record<Bird, { bg: string; art: React.ReactNode }> = {
   },
 }
 
+/** Just the bird, without its circle: for drawing it inside another picture. */
+export function BirdArt({ bird }: { bird: Bird }) {
+  return (DRAWINGS[bird] ?? DRAWINGS.sparrow).art
+}
+
 interface AvatarProps {
   bird: Bird
   size?: number

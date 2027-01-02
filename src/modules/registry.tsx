@@ -1,19 +1,26 @@
-// Every module registers itself here once. The bottom bar, Home and All read
+// Every module registers itself here once. The bottom bar, the room and All read
 // from this list, and the database's household_modules table holds the on/off
 // switch for each key. To add a module: add an entry here and a row for its
 // key in a migration.
 import type { ReactNode } from 'react'
 import type { Route } from '../lib/route'
+import { Basket, Bookcase, Gifts, PiggyBank, Pinboard, Tv } from '../room/pieces'
+import type { ModulePiece } from '../room/types'
 import { Games } from './games/Games'
 import { GamesBlurb } from './games/GamesBlurb'
+import { useGamesNews } from './games/useGamesToday'
 import { Groceries } from './groceries/Groceries'
 import { GroceriesBlurb } from './groceries/GroceriesBlurb'
+import { useGroceriesNews } from './groceries/useToGet'
 import { Recipes } from './recipes/Recipes'
 import { RecipesBlurb } from './recipes/RecipesBlurb'
+import { useRecipesNews } from './recipes/useRecipeCount'
 import { Todos } from './todos/Todos'
 import { TodosBlurb } from './todos/TodosBlurb'
+import { useTodosNews } from './todos/useTodayCounts'
 import { Wishes } from './wishes/Wishes'
 import { WishesBlurb } from './wishes/WishesBlurb'
+import { useWishesNews } from './wishes/useWishesNews'
 
 /**
  * One kind of event a module can notify about (see the push notifications
@@ -36,11 +43,13 @@ export interface NotificationKind {
 export interface ModuleDef {
   key: string
   name: string
-  /** One short line under the name on Home. */
+  /** One short line under the name in Everything. */
   blurb: string
   /** Optional live version of the blurb, e.g. "3 things to get". */
   Blurb?: () => ReactNode
-  /** Card colours: background, and the ink used for the icon and blurb. */
+  /** The furniture in our living room (Home) that opens it. */
+  piece: ModulePiece
+  /** Its colours: background, and the ink used for the icon. */
   tint: string
   ink: string
   icon: ReactNode
@@ -81,6 +90,16 @@ export const MODULES: ModuleDef[] = [
       { kind: 'groceries.while_shopping', label: 'Things added while you shop', level: 'now' },
       { kind: 'groceries.added', label: 'Things added to a list', level: 'bundled' },
     ],
+    piece: {
+      name: 'Shopping basket',
+      Art: Basket,
+      useNews: useGroceriesNews,
+      colour: '#6fa39b',
+      w: 82,
+      h: 96,
+      x: 60,
+      y: 584,
+    },
     tint: 'var(--mint)',
     ink: 'var(--mint-ink)',
     icon: svg(
@@ -103,6 +122,16 @@ export const MODULES: ModuleDef[] = [
       { kind: 'recipes.hearted', label: 'Someone loved your recipe', level: 'summary' },
       { kind: 'recipes.cooked', label: 'Someone cooked your recipe', level: 'summary' },
     ],
+    piece: {
+      name: 'Bookcase',
+      Art: Bookcase,
+      useNews: useRecipesNews,
+      colour: '#a97142',
+      w: 92,
+      h: 196,
+      x: 56,
+      y: 464,
+    },
     tint: 'var(--butter)',
     ink: 'var(--butter-ink)',
     icon: svg(
@@ -126,6 +155,17 @@ export const MODULES: ModuleDef[] = [
       { kind: 'todos.added', label: 'A job for either of us', level: 'summary' },
       { kind: 'todos.finished', label: 'A job you added is done', level: 'summary' },
     ],
+    piece: {
+      name: 'Pinboard',
+      Art: Pinboard,
+      useNews: useTodosNews,
+      colour: '#8a5a2b',
+      w: 124,
+      h: 88,
+      x: 304,
+      y: 256,
+      perches: [[36, -87]],
+    },
     tint: 'var(--peach)',
     ink: 'var(--peach-ink)',
     icon: svg(
@@ -148,6 +188,17 @@ export const MODULES: ModuleDef[] = [
       { kind: 'wishlists.tomorrow', label: 'A special day tomorrow', level: 'summary' },
       { kind: 'wishlists.today', label: 'The day itself, at 09:00', level: 'at' },
     ],
+    piece: {
+      name: 'Gifts',
+      Art: Gifts,
+      useNews: useWishesNews,
+      colour: '#8c7bbf',
+      w: 92,
+      h: 58,
+      x: 338,
+      y: 584,
+      perches: [[28, -32]],
+    },
     tint: 'var(--lilac)',
     ink: 'var(--lilac-ink)',
     icon: svg('currentColor', <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z" />),
@@ -156,6 +207,15 @@ export const MODULES: ModuleDef[] = [
     key: 'finances',
     name: 'Money',
     blurb: 'Income, bills and savings',
+    piece: {
+      name: 'Piggy bank',
+      Art: PiggyBank,
+      colour: '#e9a5b0',
+      w: 66,
+      h: 54,
+      x: 132,
+      y: 522,
+    },
     tint: 'var(--sky)',
     ink: 'var(--sky-ink)',
     icon: svg(
@@ -180,6 +240,18 @@ export const MODULES: ModuleDef[] = [
       { kind: 'games.reminder', label: 'Doodle not done yet, at 21:00', level: 'at' },
       { kind: 'games.champ_result', label: 'Who won Daily Champ', level: 'summary' },
     ],
+    piece: {
+      name: 'TV',
+      Art: Tv,
+      useNews: useGamesNews,
+      colour: '#b98250',
+      w: 116,
+      h: 118,
+      x: 332,
+      y: 466,
+      perches: [[-22, -115]],
+      glow: { x: 0, y: -82, r: 80 },
+    },
     tint: 'var(--butter)',
     ink: 'var(--butter-ink)',
     icon: svg(

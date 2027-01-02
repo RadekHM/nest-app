@@ -599,7 +599,7 @@ export function giftsText({ planned, ready }: { planned: number; ready: number }
 export const SOON_DAYS = 30
 
 /**
- * The Home card's word on the next occasion: "Didem's birthday in 12 days,
+ * The word in Everything on the next occasion: "Didem's birthday in 12 days,
  * 1 gift ready". The gifts are only ever your own, so the other person's
  * phone just says the day is coming.
  */
@@ -608,4 +608,18 @@ export function soonText(occasions: Occasion[], claims: Iterable<WishClaim>, me:
   if (!next || daysUntil(next, today) > SOON_DAYS) return null
   const gifts = giftsText(giftsFor(next.id, claims, me))
   return `${next.name} ${whenText(next, today)}${gifts ? `, ${gifts}` : ''}`
+}
+
+const SHORT_DAY: Record<Occasion['kind'], string> = {
+  birthday: 'birthday',
+  anniversary: 'anniversary',
+  christmas: 'Christmas',
+  other: 'big day',
+}
+
+/** The same day in a few words, for the gifts in the living room: "birthday in 12 days". */
+export function nextBigDay(occasions: Occasion[], today: Date): string | null {
+  const next = upcoming(occasions, today)[0]
+  if (!next || daysUntil(next, today) > SOON_DAYS) return null
+  return `${SHORT_DAY[next.kind]} ${whenText(next, today)}`
 }

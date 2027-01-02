@@ -383,7 +383,7 @@ export function groupJobs<T extends GroupJob>(
   })
 }
 
-/** For the Home card: how many are due today, and how many are late. */
+/** For Everything and the room: how many are due today, and how many are late. */
 export function todayCounts(jobs: GroupJob[], today: Day): { today: number; late: number } {
   let dueToday = 0
   let late = 0
@@ -424,7 +424,7 @@ export function repeatLabel(every: number, unit: RepeatUnit): string {
   return every === 1 ? `Every ${unit}` : `Every ${every} ${unit}s`
 }
 
-/** For the Home card: "2 for today", "All done for today", plus "1 running late". */
+/** For Everything and the room: "2 for today", "All done for today", plus "1 running late". */
 export function todayBlurb(counts: { today: number; late: number }): string {
   const main = counts.today === 0 ? 'All done for today' : `${counts.today} for today`
   return counts.late ? `${main} · ${counts.late} running late` : main

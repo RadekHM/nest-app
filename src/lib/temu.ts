@@ -178,7 +178,7 @@ export function basketLead(count: number, total: string | null): string {
   return `${count} for the next order${total ? ` · ${total}` : ''}`
 }
 
-/** The Home card's word on Temu: "4 for Temu". */
+/** The word in Everything on Temu: "4 for Temu". */
 export function temuBlurb(count: number): string | null {
   return count ? `${count} for Temu` : null
 }

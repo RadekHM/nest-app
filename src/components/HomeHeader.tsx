@@ -1,14 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Profile } from '../lib/api'
 import type { CoinJar } from '../lib/coins'
-import { BirdAvatar } from './birds'
+import { greeting } from '../lib/greeting'
 import { CoinPurse } from './Coins'
 import { NestLogo } from './NestLogo'
 
 const PEEPS = ['peep!', 'hi there!', 'cosy!', 'tweet!']
 
-/** The nest logo (tap it to say hello), our coin jar and everyone's birds. */
-export function HomeHeader({ members, jar }: { members: Profile[]; jar: CoinJar | null }) {
+interface Props {
+  me: Profile
+  members: Profile[]
+  jar: CoinJar | null
+  now: Date
+}
+
+/** The nest logo (tap it to say hello), a greeting and our coin jar. */
+export function HomeHeader({ me, members, jar, now }: Props) {
   const [taps, setTaps] = useState(0)
   const [peepOn, setPeepOn] = useState(false)
   const timer = useRef<number | undefined>(undefined)
@@ -34,21 +41,17 @@ export function HomeHeader({ members, jar }: { members: Profile[]; jar: CoinJar 
         >
           <NestLogo size={46} />
         </button>
-        <span className="home-header__word">nest</span>
+        <h1 className="home-header__hello">
+          {greeting(now.getHours())},<br />
+          {me.display_name}
+        </h1>
         {peepOn && (
           <span className="home-header__peep pop-in" role="status">
             {PEEPS[(taps - 1) % PEEPS.length]}
           </span>
         )}
       </div>
-      <span className="home-header__ours">
-        {jar && <CoinPurse jar={jar} members={members} />}
-        <span className="home-header__birds">
-          {members.filter((m) => !m.disabled).map((m) => (
-            <BirdAvatar key={m.id} bird={m.avatar} size={38} className="home-header__bird" />
-          ))}
-        </span>
-      </span>
+      {jar && <CoinPurse jar={jar} members={members} />}
     </header>
   )
 }
