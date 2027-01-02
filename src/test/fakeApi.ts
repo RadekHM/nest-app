@@ -26,7 +26,7 @@ import type {
   Tile,
 } from '../lib/champ'
 import { MAX_GUESSES, TRAIT_VALUES } from '../lib/champ'
-import type { NotifyLevel, PushDevice } from '../lib/push'
+import { DEFAULT_NOTIFY_HOURS, type NotifyHours, type NotifyLevel, type PushDevice } from '../lib/push'
 import {
   MAX_WRONG,
   NO_STATS,
@@ -82,6 +82,7 @@ interface Options {
   pushKey?: string | null
   /** Notification choices already saved. */
   prefs?: Record<string, NotifyLevel>
+  hours?: NotifyHours
   loggedIn?: boolean
   enabled?: string[]
   deviceName?: string | null
@@ -359,6 +360,7 @@ export function fakeApi(opts: Options = {}) {
   let devices = (opts.devices ?? DEVICES).map((d) => ({ ...d }))
   let pushDevices: string[] = []
   const prefs: Record<string, NotifyLevel> = { ...opts.prefs }
+  let hours: NotifyHours = { ...DEFAULT_NOTIFY_HOURS, ...opts.hours }
 
   // The grocery list "on the server", and a switch to pretend there's no signal.
   const list = {
@@ -824,6 +826,10 @@ export function fakeApi(opts: Options = {}) {
     notificationPrefs: vi.fn(async () => ({ ...prefs })),
     setNotificationPref: vi.fn(async (scope: string, level: NotifyLevel) => {
       prefs[scope] = level
+    }),
+    notificationHours: vi.fn(async () => ({ ...hours })),
+    setNotificationHours: vi.fn(async (next: NotifyHours) => {
+      hours = { ...next }
     }),
     coinJar: vi.fn(async () => structuredClone(coins.jar)),
     subscribeCoins: vi.fn((handlers: CoinHandlers) => {

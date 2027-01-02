@@ -127,3 +127,15 @@
     animation: none;
   }
 }
+
+.notify-hours {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.notify-hours__note {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+}

@@ -185,6 +185,7 @@ const games: Composer = (kind, events) => {
       const theirs = Number(last.data.theirs) || 0
       const score = `(${mine} vs ${theirs} ${plural(theirs, 'guess', 'guesses')})`
       if (last.data.result === 'draw') return { title: 'Daily Champ', line: `Daily Champ: a draw today ${score}` }
+      if (last.data.result === 'nobody') return { title: 'Daily Champ', line: "Daily Champ: neither of you found today's champion" }
       if (last.data.result === 'won') return { title: 'Daily Champ', line: `Daily Champ: you won today ${score}` }
       return { title: 'Daily Champ', line: `Daily Champ: ${text(last.data.other) || 'the other player'} won today ${score}` }
     }
