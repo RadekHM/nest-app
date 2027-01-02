@@ -100,7 +100,7 @@ function readNumber(text: string): number {
 // Reading one ingredient line
 // ---------------------------------------------------------------------------
 
-const TO_TASTE = /\s*(?:,\s*)?\b(to taste|etter smak|as needed|optional)\.?$/i
+const TO_TASTE = /\s*(?:,\s*)?\b(to taste|as needed|optional)\.?$/i
 
 /**
  * Reads one line the way it's written on paper:
@@ -138,7 +138,7 @@ export function parseIngredientLine(raw: string): IngredientLine | null {
       if (high && high > low) notes.unshift(`${formatNumber(low)}–${formatNumber(high)}`)
       text = text.slice(amount[0].length).trim()
 
-      const word = text.match(/^([a-zæøå]+\.?)(?:\s+|$)/i)
+      const word = text.match(/^([a-z]+\.?)(?:\s+|$)/i)
       if (word && unitInfo(word[1])) {
         result.unit = word[1].toLowerCase().replace(/\.$/, '')
         text = text.slice(word[0].length).trim()
@@ -169,11 +169,15 @@ export function parseIngredientLine(raw: string): IngredientLine | null {
   return result
 }
 
-/** All the lines of the ingredients box, in order. */
-export function parseIngredients(text: string): IngredientLine[] {
+/**
+ * All the lines of the ingredients box, in order. A line that still reads the
+ * way `before` shows it was not touched, and keeps exactly what it had.
+ */
+export function parseIngredients(text: string, before: IngredientLine[] = []): IngredientLine[] {
+  const same = new Map(before.map((l) => [lineText(l), l]))
   return text
     .split('\n')
-    .map(parseIngredientLine)
+    .map((line) => same.get(line.trim()) ?? parseIngredientLine(line))
     .filter((l): l is IngredientLine => l !== null)
     .slice(0, 200)
 }
@@ -199,6 +203,15 @@ export function formatNumber(n: number, fractions = true): string {
   return String(Math.round(n * 100) / 100)
 }
 
+/** The number without rounding it for the kitchen: 227 is "227", 12.5 is "12½", 3.3 is "3.3". */
+function exactNumber(n: number): string {
+  const whole = Math.floor(n)
+  for (const [char, value] of Object.entries(FRACTIONS)) {
+    if (Math.abs(n - whole - value) < 0.005) return `${whole || ''}${char}`
+  }
+  return String(Math.round(n * 1000) / 1000)
+}
+
 /** Grams and millilitres are rounded to something you can weigh. */
 function roundMeasured(n: number, u: string | undefined): number {
   const info = unitInfo(u)
@@ -208,9 +221,10 @@ function roundMeasured(n: number, u: string | undefined): number {
   return Math.round(n * 10) / 10
 }
 
-/** "500 g", "1½ tbsp", "2", or null when there's no amount. */
+/** "500 g", "1½ tbsp", "2", or null when there's no amount. Only scaled amounts are rounded. */
 export function formatAmount(ing: Ingredient, factor = 1): string | null {
   if (ing.amount === undefined) return null
+  if (factor === 1) return [exactNumber(ing.amount), ing.unit].filter(Boolean).join(' ')
   const n = roundMeasured(ing.amount * factor, ing.unit)
   return ing.unit ? `${formatNumber(n)} ${ing.unit}` : formatNumber(n)
 }
@@ -221,10 +235,10 @@ export function formatIngredient(ing: Ingredient, factor = 1): string {
   return [amount, ing.name].filter(Boolean).join(' ') + (ing.note ? `, ${ing.note}` : '')
 }
 
+const lineText = (l: IngredientLine) => (isHeading(l) ? `${l.heading}:` : formatIngredient(l))
+
 /** The ingredients box text for the edit screen; reads back to the same lines. */
-export function ingredientsToText(lines: IngredientLine[]): string {
-  return lines.map((l) => (isHeading(l) ? `${l.heading}:` : formatIngredient(l))).join('\n')
-}
+export const ingredientsToText = (lines: IngredientLine[]): string => lines.map(lineText).join('\n')
 
 const YIELD_WORDS: Record<YieldUnit, [string, string]> = {
   servings: ['serving', 'servings'],
@@ -258,14 +272,14 @@ export interface PastedRecipe {
 
 const INGREDIENTS_HEADER = /^(ingredients|you need)\s*:?$/i
 const STEPS_HEADER = /^(method|steps|instructions|directions|preparation)\s*:?$/i
-const STEP_NUMBER = /^\d{1,2}\s*[.)]\s*|^(?:step)\s*\d{1,2}\s*[:.)]?\s*/i
+const STEP_NUMBER = /^\d{1,2}\s*[.)](?!\d)\s*|^(?:step)\s*\d{1,2}\s*[:.)]?\s*/i
 
 const startsWithAmount = (line: string) => AMOUNT.test(line.replace(/^[-•*·]\s*/, ''))
 
 /**
  * Splits a recipe pasted from phone notes, an email or a chat: the first line
  * is the title, then ingredients, then steps. Headers like "Ingredients" or
- * "Fremgangsmåte" are used when they're there; otherwise ingredient lines are
+ * "Method" are used when they're there; otherwise ingredient lines are
  * the ones that start with an amount (or are short and sit among them).
  * Always shown in the edit screen for checking, so a wrong guess is cheap.
  */
@@ -315,12 +329,14 @@ export function parseSteps(text: string): string[] {
     .slice(0, 100)
 }
 
+const HOURS = new RegExp(`(${NUMBER})(?:\\s*[-–]\\s*(${NUMBER}))?\\s*(?:hours?|hrs?)\\b`, 'i')
+
 /** Minutes mentioned in a step, for its timer button: "bake 25 min" → 25. */
 export function minutesIn(step: string): number | null {
   // For a range ("20-25 min") the timer runs to the top of it.
   const m = step.match(/(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?\s*(?:min|mins|minutes?)\b/i)
-  const h = step.match(/(\d{1,2}(?:[.,]5)?)\s*(?:hours?|hrs?)\b/i)
-  const total = (h ? Number(h[1].replace(',', '.')) * 60 : 0) + (m ? Number(m[2] ?? m[1]) : 0)
+  const h = step.match(HOURS)
+  const total = (h ? readNumber(h[2] ?? h[1]) * 60 : 0) + (m ? Number(m[2] ?? m[1]) : 0)
   return total > 0 ? Math.round(total) : null
 }
 

@@ -4,7 +4,7 @@ import App from '../../App'
 import type { Book, Recipe } from '../../lib/recipe-book'
 import { DIDEM, fakeApi, itemRow, RADEK, recipeRow } from '../../test/fakeApi'
 
-import { pendingImports, type ImportedRecipe } from '../../lib/recipe-import'
+import { pendingImports, type ImportedRecipe, type ImportResult } from '../../lib/recipe-import'
 import { scales } from './nav'
 
 // How far a recipe was scaled, and imports to check, are kept while the app is open.
@@ -345,6 +345,57 @@ describe('cooking', () => {
     expect(screen.queryByRole('list', { name: 'Timers' })).toBeNull()
   })
 
+  test('cooking picks up where it was after the phone closed the app', async () => {
+    open(`#/m/recipes/${LASAGNE.id}`)
+    await screen.findByRole('button', { name: 'Start cooking' })
+    fireEvent.click(screen.getByRole('button', { name: /more/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start cooking' }))
+    await screen.findByText('Get ready')
+    expect(screen.getByText('250 g')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /minced beef/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next step' }))
+    cleanup()
+    scales.clear()
+
+    open(`#/m/recipes/${LASAGNE.id}/cook`)
+    expect(await screen.findByText('Step 1 of 2')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Previous step' }))
+    expect(screen.getByText('250 g')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /minced beef/ })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  test('scrolling a step does not turn the page, a sideways swipe does', async () => {
+    open(`#/m/recipes/${LASAGNE.id}/cook`)
+    await screen.findByText('Get ready')
+    const card = screen.getByRole('main')
+    const swipe = (to: { clientX: number; clientY: number }) => {
+      fireEvent.touchStart(card, { touches: [{ clientX: 300, clientY: 300 }] })
+      fireEvent.touchEnd(card, { changedTouches: [to] })
+    }
+    swipe({ clientX: 220, clientY: 80 })
+    expect(screen.getByText('Get ready')).toBeInTheDocument()
+    swipe({ clientX: 180, clientY: 290 })
+    expect(screen.getByText('Step 1 of 2')).toBeInTheDocument()
+  })
+
+  test('a timer that ends while you are on another screen says so until you tap it', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      open(`#/m/recipes/${LASAGNE.id}/cook`)
+      await screen.findByText('Get ready')
+      fireEvent.click(screen.getByRole('button', { name: 'Next step' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Next step' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Start a 25 min timer' }))
+      go('#/home')
+      await act(() => vi.advanceTimersByTimeAsync(26 * 60_000))
+      expect(screen.getByRole('alert')).toHaveTextContent("Time's up! Lasagne, step 2")
+      fireEvent.click(screen.getByRole('button', { name: 'Got it' }))
+      expect(screen.queryByRole('alert')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   test('done cooking remembers it was made today, and can be undone', async () => {
     const fake = open(`#/m/recipes/${LASAGNE.id}/cook`)
     await screen.findByText('Get ready')
@@ -444,7 +495,7 @@ describe('importing recipes', () => {
     await screen.findByRole('heading', { name: 'We found 2 recipes' })
     const [sent] = vi.mocked(fake.api.importRecipe).mock.calls[0]
     expect(sent).toMatchObject({ action: 'photo', photos: [expect.any(String)] })
-    expect(screen.getByText('1 ingredients, 1 steps')).toBeInTheDocument()
+    expect(screen.getByText('1 ingredient, 1 step')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Check 2 recipes' }))
 
     await screen.findByRole('heading', { name: 'Check the recipe' })
@@ -474,6 +525,23 @@ describe('importing recipes', () => {
     expect(await screen.findByText('An imported recipe is waiting to be checked')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Check Focaccia' }))
     await waitFor(() => expect(field('Name')).toHaveValue('Focaccia'))
+  })
+
+  test('leaving while it reads does not pull you back; it says when it is ready', async () => {
+    const fake = open('#/m/recipes/import/link')
+    let answer!: (r: ImportResult) => void
+    vi.mocked(fake.api.importRecipe).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    await screen.findByRole('heading', { name: 'From a link' })
+    type('Recipe link', 'https://www.example.com/x')
+    fireEvent.click(screen.getByRole('button', { name: 'Read it' }))
+    fireEvent.click(screen.getByRole('button', { name: '‹ Recipes' }))
+    await screen.findByText('2 recipes')
+    await act(async () => answer({ ok: true, recipes: [imported('Red Lentil Soup')] }))
+
+    expect(screen.getByText('2 recipes')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Red Lentil Soup is ready to check')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => expect(field('Name')).toHaveValue('Red Lentil Soup'))
   })
 
   test('says plainly when it can’t', async () => {

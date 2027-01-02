@@ -1,7 +1,8 @@
-import { useEffect, useState, type TouchEvent } from 'react'
+import { useEffect, useRef, useState, type TouchEvent } from 'react'
 import type { Recipe } from '../../lib/recipe-book'
 import { describeYield, formatAmount, isHeading, minutesIn } from '../../lib/recipes'
 import { useToast } from '../../lib/toast-context'
+import { cookingNow, doneCooking, keepCooking } from './cooking'
 import { recipesRoute, scales, type Go } from './nav'
 import { startTimer, stopTimer, timeLeft, useTimers } from './timers'
 import type { RecipeBook } from './useRecipeBook'
@@ -44,26 +45,41 @@ export function CookMode({ recipe, book, go }: { recipe: Recipe; book: RecipeBoo
   useWakeLock()
   const toast = useToast()
   const timers = useTimers()
-  const factor = scales.get(recipe.id) ?? 1
   const pages = recipe.steps.length + 2
-  const [page, setPage] = useState(0)
-  const [gotIn, setGotIn] = useState<Set<number>>(new Set())
-  const [touchX, setTouchX] = useState<number | null>(null)
+  const [before] = useState(() => cookingNow(recipe.id))
+  const factor = scales.get(recipe.id) ?? before?.factor ?? 1
+  const [page, setPage] = useState(() => Math.min(before?.page ?? 0, pages - 1))
+  const [gotIn, setGotIn] = useState<Set<number>>(() => new Set(before?.gotIn))
+  const touch = useRef<{ x: number; y: number } | null>(null)
   const [steaming, setSteaming] = useState(false)
+
+  useEffect(() => {
+    if (!steaming) keepCooking({ recipe: recipe.id, factor, page, gotIn: [...gotIn] })
+  }, [recipe.id, factor, page, gotIn, steaming])
+
+  // Each page starts at the top, also after a long list of ingredients.
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [page])
 
   const next = () => setPage((p) => Math.min(p + 1, pages - 1))
   const back = () => setPage((p) => Math.max(p - 1, 0))
   const onTouchEnd = (e: TouchEvent) => {
-    if (touchX === null) return
-    const dx = e.changedTouches[0].clientX - touchX
-    if (dx < -60) next()
-    if (dx > 60) back()
-    setTouchX(null)
+    const from = touch.current
+    touch.current = null
+    if (!from) return
+    const dx = e.changedTouches[0].clientX - from.x
+    const dy = e.changedTouches[0].clientY - from.y
+    // Scrolling down a long step often drifts sideways; that's not a swipe.
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return
+    if (dx < 0) next()
+    else back()
   }
 
   const finish = () => {
     const logId = book.cooked(recipe.id)
     setSteaming(true)
+    doneCooking()
     window.setTimeout(() => {
       go(recipesRoute(recipe.id))
       toast('Marked as made today', { action: { label: 'Undo', onClick: () => book.uncooked(logId) } })
@@ -74,7 +90,7 @@ export function CookMode({ recipe, book, go }: { recipe: Recipe; book: RecipeBoo
   const minutes = step ? minutesIn(step) : null
 
   return (
-    <main className="cook" onTouchStart={(e) => setTouchX(e.touches[0].clientX)} onTouchEnd={onTouchEnd}>
+    <main className="cook" onTouchStart={(e) => (touch.current = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null)} onTouchEnd={onTouchEnd}>
       <header className="cook__bar">
         <button type="button" className="recipes__back" onClick={() => go(recipesRoute(recipe.id))}>
           ✕ Close
@@ -132,7 +148,7 @@ export function CookMode({ recipe, book, go }: { recipe: Recipe; book: RecipeBoo
           <>
             <p className="cook__step">{step}</p>
             {minutes && (
-              <button type="button" className="button button--soft squish cook__start" onClick={() => startTimer(`Step ${page}`, minutes)}>
+              <button type="button" className="button button--soft squish cook__start" onClick={() => startTimer(`Step ${page}`, minutes, recipe.title)}>
                 Start a {minutes} min timer
               </button>
             )}

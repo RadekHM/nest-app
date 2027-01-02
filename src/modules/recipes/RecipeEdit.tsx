@@ -70,7 +70,7 @@ function fromDraft(d: Draft, before: RecipeFields): RecipeFields {
     yield_amount: amount > 0 && amount <= 10000 ? amount : before.yield_amount,
     yield_unit: d.yieldUnit,
     minutes: d.minutes.trim() === '' ? null : minutes >= 1 && minutes <= 2880 ? Math.round(minutes) : before.minutes,
-    ingredients: parseIngredients(d.ingredients),
+    ingredients: parseIngredients(d.ingredients, before.ingredients),
     steps: parseSteps(d.steps),
     notes: d.notes.trim().slice(0, 4000) || null,
     tags: parseTags(d.tags),
@@ -310,7 +310,7 @@ export function RecipeEdit({ id, book, go }: { id: string; book: RecipeBook; go:
           value={draft.ingredients}
           onChange={(e) => change({ ingredients: e.target.value })}
           rows={8}
-          placeholder={'For the dough:\n500 g flour\n2 eggs\n1 ts salt'}
+          placeholder={'For the dough:\n500 g flour\n2 eggs\n1 tsp salt'}
         />
         <small className="field__hint">One per line, like on paper. End a line with “:” to start a group.</small>
       </label>

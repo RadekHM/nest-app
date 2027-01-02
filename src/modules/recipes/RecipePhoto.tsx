@@ -1,3 +1,5 @@
+import { useState } from 'react'
+
 // A recipe's photo, or a warm colour block with a little pot when there is
 // none (or no signal to fetch it).
 const TINTS = ['var(--butter)', 'var(--peach)', 'var(--mint)', 'var(--lilac)', 'var(--sky)']
@@ -20,11 +22,23 @@ export function RecipePhoto({
   preview?: string | null
   className?: string
 }) {
+  const [failed, setFailed] = useState({ src: '', times: 0 })
   const src = preview ?? url
+  const times = failed.src === src ? failed.times : 0
   return (
     <div className={`recipe-photo ${className ?? ''}`} style={{ background: tintFor(id) }}>
-      {src ? (
-        <img src={src} alt="" loading="lazy" decoding="async" />
+      {src && times < 2 ? (
+        // crossOrigin lets the service worker see that a photo arrived whole,
+        // so it can keep it. If that's what goes wrong, try once without.
+        <img
+          key={times}
+          src={src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          crossOrigin={times ? undefined : 'anonymous'}
+          onError={() => setFailed({ src, times: times + 1 })}
+        />
       ) : (
         <svg className="recipe-photo__pot" width="56" height="56" viewBox="0 0 48 48" aria-hidden="true">
           <path d="M18 12c0-3 3-3 3-6M24 12c0-3 3-3 3-6M30 12c0-3 3-3 3-6" stroke="currentColor" strokeWidth="2.5" fill="none" strokeLinecap="round" />

@@ -1,0 +1,44 @@
+.timer-bell {
+  position: fixed;
+  left: 50%;
+  top: calc(12px + env(safe-area-inset-top));
+  transform: translateX(-50%);
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(440px, calc(100% - 32px));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timer-bell__note {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 10px 16px;
+  border-radius: 20px;
+  background: var(--peach);
+  color: var(--peach-ink);
+  box-shadow: var(--shadow);
+}
+
+.timer-bell__note span {
+  flex: 1;
+  min-width: 0;
+}
+
+.timer-bell__icon {
+  flex: none;
+  animation: shake 0.5s ease-in-out 3;
+}
+
+.timer-bell__ok {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 900;
+}
