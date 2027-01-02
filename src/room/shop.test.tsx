@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import App from '../App'
 import { NO_COINS } from '../lib/coins'
-import { fakeApi, RADEK } from '../test/fakeApi'
+import type { SketchbookPage } from '../lib/games'
+import { oneAtATime } from '../lib/one-at-a-time'
+import { DIDEM, fakeApi, RADEK } from '../test/fakeApi'
 import { FIRST_ROOM, rowOf, withThing, type LivingRoom } from './living'
 
 const SHOP = [
@@ -14,10 +16,14 @@ const SHOP = [
   { item: 'stripes', price: 80 },
 ]
 
-beforeEach(() => localStorage.clear())
+beforeEach(() => {
+  localStorage.clear()
+  // No canvas in the test browser.
+  HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext
+})
 
-async function home(living: Partial<LivingRoom> = {}, coins = 500) {
-  const fake = fakeApi({ loggedIn: true, enabled: ['games'], living: { shop: SHOP, ...living }, coins: { ...NO_COINS, coins } })
+async function home(living: Partial<LivingRoom> = {}, coins = 500, more: Parameters<typeof fakeApi>[0] = {}) {
+  const fake = fakeApi({ ...more, loggedIn: true, enabled: ['games'], living: { shop: SHOP, ...living }, coins: { ...NO_COINS, coins } })
   render(<App api={fake.api} />)
   await screen.findByRole('button', { name: `Our coins: ${coins}` })
   return fake
@@ -197,4 +203,64 @@ test('coins the shop gives back do not pop up', async () => {
   act(() => coins.earn({ person: RADEK.id, reason: 'shop.returned', coins: 90 }))
   expect(await screen.findByRole('button', { name: 'Our coins: 590' })).toBeInTheDocument()
   expect(screen.queryByText('+90')).not.toBeInTheDocument()
+})
+
+describe('a doodle in a frame', () => {
+  const page: SketchbookPage = { round_id: 'r1', day: '2026-12-01', drawer: DIDEM.id, state: 'won', points: 2, word: 'penguin', level: 2, strokes: [] }
+  const frame = { item: 'doodle_frame', x: 150, y: 346, colours: [], out: true, paid: 100 }
+
+  test('pick one from the Sketchbook, and tapping it on the wall plays it', async () => {
+    const { room, api } = await home({ things: [frame] }, 500, { sketchbook: [page] })
+    tap('Decorate')
+    fireEvent.pointerDown(await screen.findByRole('button', { name: 'Doodle frame' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'penguin' }))
+    await waitFor(() => expect(rowOf(room.living, 'doodle_frame')?.picture).toBe('r1'))
+    await waitFor(() => expect(api.doodleDrawing).toHaveBeenCalledWith('r1'))
+    tap('Done')
+    tap('Doodle frame: watch the drawing')
+    expect(await screen.findByRole('heading', { name: 'Penguin' })).toBeInTheDocument()
+  })
+
+  test('without drawings it says where they come from', async () => {
+    await home({ things: [frame] })
+    tap('Decorate')
+    fireEvent.pointerDown(await screen.findByRole('button', { name: 'Doodle frame' }))
+    expect(await screen.findByText(/Your drawings from Doodle go in here/)).toBeInTheDocument()
+  })
+})
+
+describe('starting over, in Run the nest', () => {
+  beforeEach(() => void (location.hash = '#/admin'))
+  afterEach(() => void (location.hash = ''))
+
+  test('says what goes, and only does it after a long press', async () => {
+    const things = [{ item: 'cactus', x: 200, y: 500, colours: [], out: true, paid: 50 }]
+    const { api } = fakeApi({ loggedIn: true, living: { things }, coins: { ...NO_COINS, coins: 320 } })
+    render(<App api={api} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Start over' }))
+    expect(await screen.findByText('1 thing')).toBeInTheDocument()
+    expect(screen.getByText('320')).toBeInTheDocument()
+    const hold = screen.getByRole('button', { name: 'Hold to start over' })
+    fireEvent.pointerDown(hold)
+    fireEvent.pointerUp(hold)
+    expect(api.roomReset).not.toHaveBeenCalled()
+    fireEvent.pointerDown(hold)
+    await waitFor(() => expect(api.roomReset).toHaveBeenCalledWith(true), { timeout: 3000 })
+    expect(await screen.findByText(/A fresh start/)).toBeInTheDocument()
+  })
+})
+
+test('a burst of live changes fetches twice, not once for each', async () => {
+  let done = () => {}
+  let runs = 0
+  const ask = oneAtATime(() => {
+    runs++
+    return new Promise<void>((r) => (done = r))
+  })
+  for (let i = 0; i < 30; i++) ask()
+  expect(runs).toBe(1)
+  await act(async () => done())
+  expect(runs).toBe(2)
+  await act(async () => done())
+  expect(runs).toBe(2)
 })

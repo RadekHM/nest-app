@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { FIRST_ROOM, rowOf, withPaper, withThing, type LivingRoom, type Point, type ThingRow } from '../room/living'
 import type { Api, BuyAnswer } from './api'
+import { oneAtATime } from './one-at-a-time'
 import { readJson } from './live-list'
 import { writeLocal } from './storage'
 
@@ -40,7 +41,7 @@ export function useRoom(api: Api, onFail: () => void) {
 
   useEffect(() => {
     void fetchRoom()
-    const stop = api.subscribeRoom(() => void fetchRoom())
+    const stop = api.subscribeRoom(oneAtATime(fetchRoom))
     const onShow = () => {
       if (document.visibilityState === 'visible') void fetchRoom()
     }
@@ -81,6 +82,15 @@ export function useRoom(api: Api, onFail: () => void) {
     [api, save, show],
   )
 
+  /** Hangs a drawing from the Sketchbook in a frame. */
+  const hang = useCallback(
+    (item: string, round: string) => {
+      show(withThing(now.current, item, { picture: round }))
+      void save(() => api.hangPicture(item, round))
+    },
+    [api, save, show],
+  )
+
   const paper = useCallback(
     (item: string, colour: string | null) => {
       show(withPaper(now.current, item, colour))
@@ -108,5 +118,5 @@ export function useRoom(api: Api, onFail: () => void) {
     [api, save],
   )
 
-  return { living, place, paper, buy, giveBack }
+  return { living, place, hang, paper, buy, giveBack }
 }

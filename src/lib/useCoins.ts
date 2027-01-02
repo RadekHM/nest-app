@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Api } from './api'
 import type { CoinJar } from './coins'
+import { oneAtATime } from './one-at-a-time'
 import { readJson } from './live-list'
 import { writeLocal } from './storage'
 
@@ -39,16 +40,17 @@ export function useCoins(api: Api, me: string): { jar: CoinJar | null; pop: Pop 
 
   useEffect(() => {
     void fetchJar()
+    const refetch = oneAtATime(fetchJar)
     const stop = api.subscribeCoins({
       onEarned: (entry) => {
-        void fetchJar()
+        refetch()
         // What the shop gives back isn't earned.
         if (entry.coins <= 0 || entry.reason.startsWith('shop.') || (entry.person !== null && entry.person !== me)) return
         setPop((p) => ({ id: entry.id, coins: (p?.coins ?? 0) + entry.coins }))
         window.clearTimeout(timer.current)
         timer.current = window.setTimeout(() => setPop(null), POP_MS)
       },
-      onChange: () => void fetchJar(),
+      onChange: refetch,
     })
     const onShow = () => {
       if (document.visibilityState === 'visible') void fetchJar()

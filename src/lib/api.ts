@@ -18,7 +18,7 @@ import {
   type RosterEntry,
 } from './champ'
 import type { CoinEntry, CoinJar } from './coins'
-import type { LivingRoom, Point, ThingRow } from '../room/living'
+import type { LivingRoom, Point, RoomResetCounts, ThingRow } from '../room/living'
 import { readStrokes, type Stroke } from './doodle'
 import type {
   DoodleGuess,
@@ -1021,6 +1021,25 @@ export const api = {
   /** Gives a thing back for all of its coins. */
   async returnThing(item: string): Promise<void> {
     const { error } = await supabase.rpc('return_thing', { p_item: item })
+    if (error) throw error
+  },
+
+  /** Hangs the drawing of a finished Doodle round in a frame. */
+  async hangPicture(item: string, round: string): Promise<void> {
+    const { error } = await supabase.rpc('hang_picture', { p_item: item, p_round: round })
+    if (error) throw error
+  },
+
+  /** Admin only: what a reset of the living room would take. */
+  async roomResetPreview(): Promise<RoomResetCounts> {
+    const { data, error } = await supabase.rpc('living_reset_preview')
+    if (error) throw error
+    return data as RoomResetCounts
+  },
+
+  /** Admin only, and can't be undone. With `coins` the jar starts over too. */
+  async roomReset(coins: boolean): Promise<void> {
+    const { error } = await supabase.rpc('living_reset', { p_coins: coins })
     if (error) throw error
   },
 

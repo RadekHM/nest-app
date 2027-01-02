@@ -7,6 +7,7 @@ import { useReady } from '../lib/nest-context'
 import { togglePin } from '../lib/pins'
 import type { Route } from '../lib/route'
 import { useToast } from '../lib/toast-context'
+import { gamesRoute } from '../modules/games/nav'
 import { OurRoom } from '../room/OurRoom'
 import './Home.css'
 
@@ -60,6 +61,7 @@ export function Home({ go, jar }: { go: (to: Route) => void; jar: CoinJar | null
         now={now}
         onOpen={(key) => go({ name: 'module', key })}
         onTogglePin={pin}
+        onPicture={(round) => go(gamesRoute(['sketchbook', round]))}
         onUs={() => go({ name: 'us' })}
       />
     </main>

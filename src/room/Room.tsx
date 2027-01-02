@@ -30,6 +30,8 @@ export interface Decorating {
 
 interface Props {
   living: LivingRoom
+  /** The drawings in our frames, by Doodle round. */
+  pictures: Record<string, string>
   modules: ModuleDef[]
   /** The two of us: our birds live here. */
   birds: Profile[]
@@ -41,9 +43,11 @@ interface Props {
   onTogglePin: (key: string) => void
   onUs: () => void
   onShop: () => void
+  /** A framed drawing was tapped. Not set when Games is off. */
+  onPicture?: (round: string) => void
 }
 
-export function Room({ living, modules, birds, pinned, now, decorating, onOpen, onTogglePin, onUs, onShop }: Props) {
+export function Room({ living, pictures, modules, birds, pinned, now, decorating, onOpen, onTogglePin, onUs, onShop, onPicture }: Props) {
   const stage = useRef<HTMLDivElement>(null)
   const view = useView(stage)
   // Names float above everything, also above the evening light.
@@ -75,6 +79,7 @@ export function Room({ living, modules, birds, pinned, now, decorating, onOpen, 
   }, [peep, send])
   const heart = heartOver([...seats.values()])
 
+  const pictureOf = ({ round }: Placed) => (round ? pictures[round] : undefined)
   const shortcut = (placed: Placed) => {
     const { spot } = placed.thing
     const module = modules.find((m) => m.key === spot)
@@ -93,9 +98,14 @@ export function Room({ living, modules, birds, pinned, now, decorating, onOpen, 
       )
     }
     if (spot === 'us') return <UsSpot placed={placed} scene={scene} view={view} names={names} onUs={onUs} />
+    const { round } = placed
+    const opens = round && onPicture && pressable(() => onPicture(round))
     return (
-      <g transform={`translate(${placed.x} ${placed.y})`}>
-        <Drawing placed={placed} scene={scene} view={view} />
+      <g
+        transform={`translate(${placed.x} ${placed.y})`}
+        {...(opens && { ...opens, className: 'room-tap', 'aria-label': `${placed.thing.name}: watch the drawing` })}
+      >
+        <Drawing placed={placed} scene={scene} view={view} picture={pictureOf(placed)} />
       </g>
     )
   }
@@ -117,6 +127,7 @@ export function Room({ living, modules, birds, pinned, now, decorating, onOpen, 
                 module={modules.find((m) => m.key === placed.thing.spot)}
                 scene={scene}
                 view={view}
+                picture={pictureOf(placed)}
                 decorating={decorating}
                 onDrag={(to) => setDrag(to && { item: placed.thing.key, ...to })}
               />
@@ -161,9 +172,9 @@ export function Room({ living, modules, birds, pinned, now, decorating, onOpen, 
 }
 
 /** One thing, in its own colours. */
-function Drawing({ placed, scene, view, count = 0 }: { placed: Placed; scene: Scene; view: View; count?: number }) {
+function Drawing({ placed, scene, view, count = 0, picture }: { placed: Placed; scene: Scene; view: View; count?: number; picture?: string }) {
   const { thing, colour, accent, y } = placed
-  return <thing.Art colour={colour} accent={accent} count={count} scene={scene} cord={y - view.y} />
+  return <thing.Art colour={colour} accent={accent} count={count} scene={scene} cord={y - view.y} picture={picture} />
 }
 
 const NO_NEWS: News = { count: 0 }
@@ -290,6 +301,7 @@ function Movable({
   module,
   scene,
   view,
+  picture,
   decorating: { picked, onPick, onMove },
   onDrag,
 }: {
@@ -297,6 +309,7 @@ function Movable({
   module?: ModuleDef
   scene: Scene
   view: View
+  picture?: string
   decorating: Decorating
   onDrag: (to: Point | null) => void
 }) {
@@ -350,7 +363,7 @@ function Movable({
       onPointerCancel={end(false)}
       onKeyDown={key}
     >
-      <Drawing placed={placed} scene={scene} view={view} count={count} />
+      <Drawing placed={placed} scene={scene} view={view} count={count} picture={picture} />
       <Outline placed={placed} className={picked === thing.key ? 'room-picked' : 'room-unpicked'} />
     </g>
   )

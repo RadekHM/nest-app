@@ -6,7 +6,7 @@ import type { Scene } from './types'
 const DAY: Scene = { now: new Date(2027, 5, 1, 10, 10), sky: 'day', winter: false, birds: ['robin', 'owl'] }
 
 /** A small picture of a thing, wallpaper or floor, for the shop and the decorate panel. */
-export function Preview({ item, colours = [], scene = DAY }: { item: string; colours?: string[]; scene?: Scene }) {
+export function Preview({ item, colours = [], picture }: { item: string; colours?: string[]; picture?: string }) {
   const paper = paperByKey(item)
   if (paper) {
     const Paper = paper.shelf === 'walls' ? WallPaper : Ground
@@ -22,7 +22,7 @@ export function Preview({ item, colours = [], scene = DAY }: { item: string; col
   const [main, accents = ['#ffffff']] = thing.colours
   return (
     <svg className="preview" viewBox={`${-w / 2 - 6} ${-h - 6} ${w + 12} ${h + 14}`} aria-hidden="true">
-      <Art colour={colours[0] ?? main[0]} accent={colours[1] ?? accents[0]} count={3} scene={scene} cord={20} />
+      <Art colour={colours[0] ?? main[0]} accent={colours[1] ?? accents[0]} count={3} scene={DAY} cord={20} picture={picture} />
     </svg>
   )
 }

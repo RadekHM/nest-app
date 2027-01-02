@@ -1,8 +1,11 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { CoinIcon } from '../components/Coins'
 import { coinText } from '../lib/coins'
+import type { SketchbookPage } from '../lib/games'
 import { moduleName } from '../lib/modules'
+import { useReady } from '../lib/nest-context'
+import { Still } from '../modules/games/Replay'
 import { THINGS, thingByKey } from './catalog'
 import { FREE, isOurs, isOut, rowOf, type LivingRoom, type ThingRow } from './living'
 import { GROUNDS, paperByKey, WALLS } from './papers'
@@ -18,6 +21,8 @@ interface Props {
   onPick: (what: string | null) => void
   onPlace: (item: string, change: Partial<ThingRow>) => void
   onPaper: (item: string, colour: string | null) => void
+  /** Puts a drawing in a frame. */
+  onHang: (item: string, round: string) => void
   onGiveBack: (item: string) => void
   onShop: () => void
   onDone: () => void
@@ -55,7 +60,7 @@ export function Decorate({ living, picked, onShop, onDone, ...rest }: Props) {
 
 type Tools = Omit<Props, 'picked' | 'onShop' | 'onDone'>
 
-function ThingTools({ living, item, onPlace, onPick, onGiveBack }: Tools & { item: string }) {
+function ThingTools({ living, item, onPlace, onPick, onHang, onGiveBack }: Tools & { item: string }) {
   const thing = thingByKey(item)!
   const row = rowOf(living, item)
   const [mains, accents] = thing.colours
@@ -66,6 +71,7 @@ function ThingTools({ living, item, onPlace, onPick, onGiveBack }: Tools & { ite
   const stays = thing.spot !== undefined && FREE.has(item)
   return (
     <>
+      {thing.frame && <Drawings now={row?.picture ?? undefined} onPick={(round) => onHang(item, round)} />}
       <Swatches label="Colour" colours={mains} now={main} onPick={(c) => paint(c)} />
       {accents && <Swatches label="Details" colours={accents} now={accent} onPick={(c) => paint(main, c)} />}
       <div className="decorate__actions">
@@ -86,6 +92,49 @@ function ThingTools({ living, item, onPlace, onPick, onGiveBack }: Tools & { ite
         {row && row.paid > 0 && <GiveBack coins={row.paid} onClick={() => onGiveBack(item)} />}
       </div>
     </>
+  )
+}
+
+/** Our Sketchbook, to pick what hangs in a frame. */
+function Drawings({ now, onPick }: { now?: string; onPick: (round: string) => void }) {
+  const { api } = useReady()
+  const [pages, setPages] = useState<SketchbookPage[] | 'failed' | null>(null)
+  useEffect(() => {
+    let alive = true
+    api.sketchbook().then(
+      (p) => alive && setPages(p),
+      () => alive && setPages('failed'),
+    )
+    return () => {
+      alive = false
+    }
+  }, [api])
+  if (!pages || pages === 'failed' || pages.length === 0) {
+    return (
+      <p className="decorate__hint">
+        {!pages
+          ? 'Opening the Sketchbook…'
+          : pages === 'failed'
+            ? "We couldn't open the Sketchbook. Check the connection."
+            : 'Your drawings from Doodle go in here, once there are some.'}
+      </p>
+    )
+  }
+  return (
+    <Strip label="Drawings">
+      {pages.map((p) => (
+        <button
+          key={p.round_id}
+          type="button"
+          className="strip__item squish"
+          aria-pressed={p.round_id === now}
+          onClick={() => onPick(p.round_id)}
+        >
+          <Still strokes={p.strokes} label="" />
+          <span>{p.word ?? 'A drawing'}</span>
+        </button>
+      ))}
+    </Strip>
   )
 }
 
