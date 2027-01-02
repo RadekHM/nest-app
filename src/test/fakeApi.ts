@@ -855,6 +855,13 @@ export function fakeApi(opts: Options = {}) {
       coins.earn({ person: me.id, reason: 'shop.bought', coins: -price })
       return 'bought'
     }),
+    hangPicture: vi.fn(async (item: string, round: string) => room.change(withThing(room.living, item, { picture: round }))),
+    roomResetPreview: vi.fn(async () => ({
+      things: room.living.things.filter((t) => t.paid).length,
+      paid: room.living.things.reduce((sum, t) => sum + t.paid, 0),
+      coins: coins.jar.coins,
+    })),
+    roomReset: vi.fn(async (_coins: boolean) => room.change({ ...FIRST_ROOM, shop: room.living.shop })),
     returnThing: vi.fn(async (item: string) => {
       const row = rowOf(room.living, item)
       if (!row?.paid) return

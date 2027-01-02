@@ -8,6 +8,7 @@ import { lastSeen } from '../lib/time'
 import { useToast } from '../lib/toast-context'
 import { GamesAdmin } from '../modules/games/GamesAdmin'
 import { MODULES } from '../modules/registry'
+import { RoomAdmin } from '../room/RoomAdmin'
 import { SaveText } from './Us'
 import './Admin.css'
 
@@ -40,6 +41,7 @@ export function Admin({ go }: { go: (to: Route) => void }) {
       <HouseholdName />
       <Modules />
       {data.modules.some((m) => m.module_key === 'games') && <GamesAdmin />}
+      <RoomAdmin />
       <People />
       <Devices />
     </main>

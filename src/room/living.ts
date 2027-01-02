@@ -20,6 +20,8 @@ export interface ThingRow {
   out: boolean
   /** What it cost. */
   paid: number
+  /** In a frame: the Doodle round whose drawing it shows. */
+  picture?: string | null
 }
 
 export interface LivingRoom {
@@ -30,6 +32,13 @@ export interface LivingRoom {
   things: ThingRow[]
   /** What the shop sells right now. */
   shop: { item: string; price: number }[]
+}
+
+/** What an admin's reset would take. */
+export interface RoomResetCounts {
+  things: number
+  paid: number
+  coins: number
 }
 
 /** The free room everyone starts with, also for when nothing has loaded yet. */
@@ -59,6 +68,8 @@ export interface Placed {
   y: number
   colour: string
   accent: string
+  /** In a frame: the Doodle round. */
+  round?: string
 }
 
 function placed(living: LivingRoom, thing: Thing): Placed {
@@ -70,6 +81,7 @@ function placed(living: LivingRoom, thing: Thing): Placed {
     y: row?.y ?? thing.y,
     colour: row?.colours[0] ?? main[0],
     accent: row?.colours[1] ?? accents[0],
+    round: row?.picture ?? undefined,
   }
 }
 

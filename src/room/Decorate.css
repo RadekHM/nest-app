@@ -119,6 +119,11 @@
   height: 48px;
 }
 
+.strip .paper {
+  width: 56px;
+  margin: 0 auto;
+}
+
 .preview {
   display: block;
   width: 100%;

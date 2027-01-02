@@ -10,6 +10,7 @@ import { firstPlace, priceOf, rowOf } from './living'
 import { paperByKey } from './papers'
 import { Room } from './Room'
 import { Shop } from './Shop'
+import { usePictures } from './usePictures'
 
 interface Props {
   api: Api
@@ -21,12 +22,13 @@ interface Props {
   onOpen: (key: string) => void
   onTogglePin: (key: string) => void
   onUs: () => void
+  onPicture: (round: string) => void
 }
 
 /** Our living room with its shop, and everything you can do to it. */
-export function OurRoom({ api, jar, modules, ...room }: Props) {
+export function OurRoom({ api, jar, modules, onPicture, ...room }: Props) {
   const toast = useToast()
-  const { living, place, paper, buy, giveBack } = useRoom(
+  const { living, place, hang, paper, buy, giveBack } = useRoom(
     api,
     useCallback(() => toast("That didn't save. Try again when there's signal."), [toast]),
   )
@@ -35,6 +37,10 @@ export function OurRoom({ api, jar, modules, ...room }: Props) {
   const [shopping, setShopping] = useState(false)
   const [busy, setBusy] = useState(false)
   const spots = modules.map((m) => m.key)
+  const pictures = usePictures(
+    api,
+    living.things.flatMap((t) => t.picture ?? []),
+  )
 
   const nameOf = (item: string) => (thingByKey(item) ?? paperByKey(item))?.name ?? 'It'
   /** Closes the shop and shows the thing in the room, ready to move and paint. */
@@ -78,6 +84,7 @@ export function OurRoom({ api, jar, modules, ...room }: Props) {
     const again = async () => {
       if ((await buy(item, row)) !== 'bought') return
       if (thingByKey(item)) place(item, { colours: row.colours })
+      if (row.picture) hang(item, row.picture)
       showOff(item)
     }
     toast(
@@ -91,7 +98,9 @@ export function OurRoom({ api, jar, modules, ...room }: Props) {
     <div className="room-frame">
       <Room
         living={living}
+        pictures={pictures}
         modules={modules}
+        onPicture={spots.includes('games') ? onPicture : undefined}
         decorating={decorating ? { picked, onPick: setPicked, onMove: (item, to) => place(item, to) } : undefined}
         onShop={() => setShopping(true)}
         {...room}
@@ -109,6 +118,7 @@ export function OurRoom({ api, jar, modules, ...room }: Props) {
           onPick={setPicked}
           onPlace={place}
           onPaper={paper}
+          onHang={hang}
           onGiveBack={giveItBack}
           onShop={() => setShopping(true)}
           onDone={() => {

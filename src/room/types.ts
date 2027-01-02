@@ -24,6 +24,8 @@ export interface ArtProps {
   accent: string
   count: number
   scene: Scene
+  /** For a frame: the drawing in it. */
+  picture?: string
   /** For what hangs from the ceiling: how long its cord is. */
   cord?: number
 }
@@ -54,6 +56,8 @@ export interface Thing {
    * key (the thing opens that module), 'us' or 'window'.
    */
   spot?: string
+  /** It shows a drawing from our Sketchbook. */
+  frame?: boolean
   /** Where a bird's feet can land on it, seen from its own (0, 0). */
   perches?: [number, number][]
   /** The light it gives after dark: where from, and how far. */

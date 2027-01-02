@@ -79,7 +79,7 @@ describe('the shop', () => {
     expect(await buy('armchair', RADEK, 120, 480)).toBe('bought')
     expect(await buy('armchair', DIDEM)).toBe('ours')
     expect(await coins(DIDEM)).toBe(1780)
-    expect((await room(DIDEM)).things).toEqual([{ item: 'armchair', x: 120, y: 480, colours: [], out: true, paid: 220 }])
+    expect((await room(DIDEM)).things).toEqual([{ item: 'armchair', x: 120, y: 480, colours: [], out: true, paid: 220, picture: null }])
   })
 
   test('the jar never goes below zero', async () => {
@@ -124,7 +124,7 @@ describe('decorating', () => {
     await place('sofa', 210, 470, ['#aabbcc'])
     await place('sofa', 220, 480, ['#aabbcc', '#112233'], false)
     expect((await room()).things).toEqual([
-      { item: 'sofa', x: 220, y: 480, colours: ['#aabbcc', '#112233'], out: false, paid: 0 },
+      { item: 'sofa', x: 220, y: 480, colours: ['#aabbcc', '#112233'], out: false, paid: 0, picture: null },
     ])
   })
 
@@ -177,14 +177,90 @@ describe('decorating', () => {
   })
 })
 
+describe('doodles in a frame', () => {
+  const round = async (state: string, household = 'h.id', day = '2026-12-01') =>
+    (
+      await db.query<{ id: string }>(
+        `with r as (
+           insert into public.game_rounds (household_id, game, day, drawer, state)
+           select ${household}, 'doodle', $1::date, p.id, $2 from public.households h join public.profiles p on p.household_id = h.id
+           where p.id = $3 returning id, household_id
+         ), d as (
+           insert into public.doodle_drawings (round_id, household_id, strokes) select id, household_id, '[]' from r
+         ) select id from r`,
+        [day, state, RADEK],
+      )
+    ).rows[0].id
+  const hang = (item: string, id: string, who = RADEK) => ask(who, 'public.hang_picture($1, $2)', [item, id])
+
+  beforeEach(() => void db.query(`delete from public.game_rounds where game = 'doodle'`))
+
+  test('a finished drawing hangs in our frame, and a games reset empties it', async () => {
+    const won = await round('won')
+    await buy('doodle_frame')
+    await hang('doodle_frame', won, DIDEM)
+    const frame = async () => (await room()).things.find((t) => t.item === 'doodle_frame') as Thing & { picture: string | null }
+    expect((await frame()).picture).toBe(won)
+    await place('doodle_frame', 90, 300)
+    expect((await frame()).picture).toBe(won)
+    await db.query('delete from public.game_rounds where id = $1', [won])
+    expect((await frame()).picture).toBeNull()
+  })
+
+  test('not in something else, not someone else’s, and not before the round is over', async () => {
+    const won = await round('won')
+    const today = await round('guessing', 'h.id', '2026-12-02')
+    await buy('doodle_frame')
+    await buy('cactus')
+    await expect(hang('cactus', won)).rejects.toThrow(/not ours/)
+    await expect(hang('doodle_gold', won)).rejects.toThrow(/not ours/)
+    await expect(hang('doodle_frame', today)).rejects.toThrow(/no such drawing/)
+    await expect(hang('doodle_frame', won, STRANGER)).rejects.toThrow(/no such drawing/)
+  })
+})
+
+describe('a fresh start', () => {
+  const preview = (who = RADEK) => ask<{ things: number; paid: number; coins: number }>(who, 'public.living_reset_preview()')
+  const reset = (all: boolean, who = RADEK) => ask(who, 'public.living_reset($1)', [all])
+
+  test('emptying the room gives back what everything cost', async () => {
+    const before = await coins()
+    await buy('hearts')
+    await buy('cactus')
+    await place('sofa', 100, 500, ['#112233'])
+    expect(await preview()).toEqual({ things: 2, paid: 170, coins: before - 170 })
+    await reset(false)
+    expect(await coins()).toBe(before)
+    expect(await room()).toMatchObject({ wall: 'plain', things: [] })
+    await reset(false)
+    expect(await coins()).toBe(before)
+  })
+
+  test('starting over also gives a new jar, only here', async () => {
+    await buy('cactus')
+    await buy('teddy', STRANGER)
+    const theirs = await coins(STRANGER)
+    await reset(true)
+    expect(await coins()).toBe(2000)
+    expect((await room()).things).toEqual([])
+    expect(await coins(STRANGER)).toBe(theirs)
+    expect((await room(STRANGER)).things).toHaveLength(1)
+  })
+
+  test('only for the admin', async () => {
+    await expect(preview(DIDEM)).rejects.toThrow(/Only the admin/)
+    await expect(reset(true, DIDEM)).rejects.toThrow(/Only the admin/)
+  })
+})
+
 test('the app draws exactly what the price list has', async () => {
-  const { rows } = await db.query<{ key: string; kind: string; price: number; spot: string | null }>(
-    'select key, kind, price, spot from public.shop_items',
+  const { rows } = await db.query<{ key: string; kind: string; price: number; spot: string | null; frame: boolean }>(
+    'select key, kind, price, spot, frame from public.shop_items',
   )
   const inApp = [
-    ...THINGS.map((t) => ({ key: t.key, kind: 'piece', free: FREE.has(t.key), spot: t.spot ?? null })),
-    ...WALLS.map((w) => ({ key: w.key, kind: 'wall', free: FREE.has(w.key), spot: null })),
-    ...GROUNDS.map((g) => ({ key: g.key, kind: 'ground', free: FREE.has(g.key), spot: null })),
+    ...THINGS.map((t) => ({ key: t.key, kind: 'piece', free: FREE.has(t.key), spot: t.spot ?? null, frame: t.frame ?? false })),
+    ...WALLS.map((w) => ({ key: w.key, kind: 'wall', free: FREE.has(w.key), spot: null, frame: false })),
+    ...GROUNDS.map((g) => ({ key: g.key, kind: 'ground', free: FREE.has(g.key), spot: null, frame: false })),
   ]
   const byKey = (a: { key: string }, b: { key: string }) => (a.key < b.key ? -1 : 1)
   expect(rows.map(({ price, ...r }) => ({ ...r, free: price === 0 })).sort(byKey)).toEqual(inApp.sort(byKey))

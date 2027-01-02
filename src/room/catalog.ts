@@ -2,10 +2,12 @@
 // comes in and where it starts out. What it costs is in the database
 // (shop_items), under the same key. To add a thing: a drawing, an entry here
 // and a price row in a migration.
+import * as Frames from './frames'
 import * as Big from './furniture'
 import * as Little from './little'
 import * as Looks from './looks'
 import * as Ours from './pieces'
+import * as Seasons from './seasons'
 import type { Thing } from './types'
 import { RoundWindow, Window } from './Window'
 
@@ -54,6 +56,12 @@ export const THINGS: Thing[] = [
   { key: 'wall_shelf', name: 'Little shelf', shelf: 'little', zone: 'wall', Art: Little.WallShelf, colours: [WOOD, POTS], w: 92, h: 56, x: 192, y: 342, perches: [[10, -33]] },
   { key: 'fairy_lights', name: 'Fairy lights', note: 'They twinkle', shelf: 'little', zone: 'wall', Art: Little.FairyLights, colours: [['#9cc7e0', '#e38aa0', '#8fd0a0', '#b7a6d6'], ['#f4a98a', '#f7cf63', '#9cc7e0', '#e38aa0']], w: 200, h: 36, x: 200, y: 142, glow: { x: 0, y: -12, r: 110 } },
   { key: 'mirror', name: 'Mirror', shelf: 'little', zone: 'wall', Art: Little.Mirror, colours: [['#e0a52c', '#a97142', '#fdf6e6', '#3f6b4b', '#e38aa0']], w: 62, h: 90, x: 196, y: 348 },
+  { key: 'doodle_tape', name: 'Taped doodle', note: 'Hang up a drawing of ours', shelf: 'little', zone: 'wall', frame: true, Art: Frames.DoodleTape, colours: [BRIGHT], w: 74, h: 76, x: 196, y: 350 },
+  { key: 'doodle_frame', name: 'Doodle frame', note: 'For a drawing of ours', shelf: 'little', zone: 'wall', frame: true, Art: Frames.DoodleFrame, colours: [WOOD, CUSHION], w: 76, h: 76, x: 150, y: 346 },
+  { key: 'doodle_gold', name: 'Golden doodle frame', note: 'For the best drawing of all', shelf: 'little', zone: 'wall', frame: true, Art: Frames.DoodleGold, colours: [['#e0a52c', '#c9973b', '#b9b3a8', '#d98f9c'], BRIGHT], w: 92, h: 98, x: 232, y: 364 },
+  { key: 'heart_balloons', name: 'Heart balloons', note: 'February only', shelf: 'little', zone: 'floor', Art: Seasons.HeartBalloons, colours: [from('#d9533f', BRIGHT), from('#e38aa0', BRIGHT)], w: 68, h: 154, x: 264, y: 512 },
+  { key: 'egg_nest', name: 'Easter nest', note: 'March and April only', shelf: 'little', zone: 'floor', Art: Seasons.EggNest, colours: [['#d2a063', '#b98250', '#e3cf9f'], from('#e9a58c', CUSHION)], w: 84, h: 46, x: 264, y: 540 },
+  { key: 'sunflowers', name: 'Sunflowers', note: 'June to August only', shelf: 'little', zone: 'floor', Art: Seasons.Sunflowers, colours: [from('#6a8fb3', POTS), ['#f2b632', '#e8862f', '#f6e0a0', '#c0563f']], w: 70, h: 132, x: 264, y: 510 },
   { key: 'pumpkin', name: 'Pumpkin', note: 'October and November only', shelf: 'little', zone: 'floor', Art: Little.Pumpkin, colours: [['#e8862f', '#f0e3c4', '#8fae93']], w: 66, h: 54, x: 264, y: 516, glow: { x: 0, y: -22, r: 60 } },
   { key: 'winter_tree', name: 'Winter tree', note: 'December and January only', shelf: 'little', zone: 'floor', Art: Little.WinterTree, colours: [['#3f7a54', '#6fa3a0', '#e6ece8', '#d98f9c']], w: 100, h: 188, x: 258, y: 508, glow: { x: 0, y: -90, r: 90 } },
 
