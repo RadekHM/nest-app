@@ -19,6 +19,8 @@ export interface JobFields {
   repeat_every: number | null
   repeat_unit: RepeatUnit | null
   take_turns: boolean
+  /** A repeating job only moves its day when it's ticked; this says it was done, not just moved. */
+  last_done_at: string | null
 }
 
 export const NO_JOB_FIELDS: JobFields = {
@@ -27,6 +29,7 @@ export const NO_JOB_FIELDS: JobFields = {
   repeat_every: null,
   repeat_unit: null,
   take_turns: false,
+  last_done_at: null,
 }
 
 /**
@@ -40,6 +43,7 @@ export function jobFieldsOf(item: Partial<JobFields>): JobFields {
     repeat_every: item.repeat_every ?? null,
     repeat_unit: item.repeat_unit ?? null,
     take_turns: item.take_turns ?? false,
+    last_done_at: item.last_done_at ?? null,
   }
 }
 

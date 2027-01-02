@@ -178,6 +178,7 @@ describe('reading what was typed', () => {
       repeat_every: 2,
       repeat_unit: 'week',
       take_turns: true,
+      last_done_at: null,
     })
     const shed = read('Paint the shed')
     expect(shed && jobFields(shed, true)).toEqual(NO_JOB_FIELDS)
@@ -222,6 +223,9 @@ describe('repeating jobs', () => {
 })
 
 describe('ticking', () => {
+  const NOW = new Date('2026-12-02T12:00:00Z')
+  const DONE = { last_done_at: NOW.toISOString() }
+
   const job = { ...NO_JOB_FIELDS, got: 0 }
 
   test('a one-off job is done, and undo un-ticks it', () => {
@@ -234,9 +238,9 @@ describe('ticking', () => {
 
   test('a repeating job moves on instead of being done', () => {
     const hoover = { ...job, due_on: '2026-12-05', repeat_every: 1, repeat_unit: 'week' as const }
-    expect(tickChange(hoover, WED, PEOPLE, 'u-radek')).toEqual({
-      change: { due_on: '2026-12-12' },
-      undo: { due_on: '2026-12-05' },
+    expect(tickChange(hoover, WED, PEOPLE, 'u-radek', NOW)).toEqual({
+      change: { due_on: '2026-12-12', ...DONE },
+      undo: { due_on: '2026-12-05', last_done_at: null },
       repeats: true,
     })
   })
@@ -250,9 +254,9 @@ describe('ticking', () => {
       repeat_unit: 'week' as const,
       take_turns: true,
     }
-    expect(tickChange(bins, WED, PEOPLE, 'u-radek')).toEqual({
-      change: { due_on: '2026-12-16', assigned_to: 'u-radek' },
-      undo: { due_on: WED, assigned_to: 'u-didem' },
+    expect(tickChange(bins, WED, PEOPLE, 'u-radek', NOW)).toEqual({
+      change: { due_on: '2026-12-16', assigned_to: 'u-radek', ...DONE },
+      undo: { due_on: WED, assigned_to: 'u-didem', last_done_at: null },
       repeats: true,
     })
   })
