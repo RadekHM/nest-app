@@ -10,6 +10,8 @@ import {
   setPushOwner,
   subscribe,
   unblockHelp,
+  DEFAULT_NOTIFY_HOURS,
+  type NotifyHours,
   type NotifyLevel,
 } from '../lib/push'
 import { useToast } from '../lib/toast-context'
@@ -18,16 +20,23 @@ import './NotificationsPanel.css'
 
 type DeviceState = 'checking' | 'off' | 'on'
 
-const CHOICE_NAMES: Record<NotifyLevel, string> = { on: 'On', summary: 'Evening', off: 'Off' }
+const CHOICE_NAMES: Record<NotifyLevel, string> = { on: 'On', off: 'Off' }
+const CHOICES: NotifyLevel[] = ['on', 'off']
 
-/** What a kind is set to: your choice, or the module's default. */
+/** What a kind is set to: your choice, or on. */
 function kindLevel(kind: NotificationKind, prefs: Record<string, NotifyLevel>): NotifyLevel {
-  return prefs[kind.kind] ?? (kind.level === 'summary' ? 'summary' : 'on')
+  return prefs[kind.kind] === 'off' ? 'off' : 'on'
 }
 
-/** Kinds sent at a fixed time (the 10:00 push, a 21:00 reminder) are only on or off. */
-const choicesFor = (kind: NotificationKind): NotifyLevel[] =>
-  kind.level === 'morning' || kind.level === 'at' ? ['on', 'off'] : ['on', 'summary', 'off']
+const HOURS = Array.from({ length: 24 }, (_, h) => h)
+const hourName = (h: number) => `${String(h).padStart(2, '0')}:00`
+
+/** "From 10:00 to midnight", in words for the line under the pickers. */
+function hoursText({ starts, ends }: NotifyHours): string {
+  if (starts === ends) return 'Nest can notify you at any time of day.'
+  const end = ends === 0 ? 'midnight' : hourName(ends)
+  return `Nest notifies you from ${hourName(starts)} to ${end}. Outside that it stays quiet, then sends one push with what you missed when your time starts.`
+}
 
 /**
  * Us → Notifications: turn them on for this device, send a test, and choose
@@ -43,6 +52,7 @@ export function NotificationsPanel() {
   const [busy, setBusy] = useState(false)
   const [prefs, setPrefs] = useState<Record<string, NotifyLevel>>({})
   const [openModule, setOpenModule] = useState<string | null>(null)
+  const [hours, setHours] = useState<NotifyHours>(DEFAULT_NOTIFY_HOURS)
   const modules = enabledModules(data.modules)
   const meId = data.me.id
 
@@ -62,6 +72,10 @@ export function NotificationsPanel() {
     api
       .notificationPrefs()
       .then((p) => live && setPrefs(p))
+      .catch(() => undefined)
+    api
+      .notificationHours()
+      .then((h) => live && setHours(h))
       .catch(() => undefined)
     return () => {
       live = false
@@ -131,6 +145,15 @@ export function NotificationsPanel() {
     })
   }
 
+  const chooseHours = (next: NotifyHours) => {
+    const before = hours
+    setHours(next)
+    api.setNotificationHours(next).catch(() => {
+      setHours(before)
+      toast("That didn't save. Try again in a moment.")
+    })
+  }
+
   const flipModule = (key: string, name: string) => {
     const next: NotifyLevel = prefs[key] === 'off' ? 'on' : 'off'
     const before = prefs
@@ -149,9 +172,7 @@ export function NotificationsPanel() {
       <h2 className="panel__label" id="us-notifications">
         Notifications
       </h2>
-      <p className="notify-lead">
-        Nest bundles updates together and stays quiet from midnight to 10:00. "Evening" saves it for one push at 22:00.
-      </p>
+      <p className="notify-lead">Nest tells you right away, and puts several things of one kind into one push.</p>
 
       {support === 'needs-install' && (
         <p className="notify-note">
@@ -194,6 +215,31 @@ export function NotificationsPanel() {
           Send me a test
         </button>
       )}
+
+      <h3 className="notify-sub">Your hours</h3>
+      <div className="notify-hours">
+        <label className="field">
+          From
+          <select value={hours.starts} onChange={(e) => chooseHours({ ...hours, starts: Number(e.target.value) })}>
+            {HOURS.map((h) => (
+              <option key={h} value={h}>
+                {hourName(h)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          To
+          <select value={hours.ends} onChange={(e) => chooseHours({ ...hours, ends: Number(e.target.value) })}>
+            {HOURS.map((h) => (
+              <option key={h} value={h}>
+                {h === 0 ? 'Midnight' : hourName(h)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <p className="notify-hours__note">{hoursText(hours)}</p>
 
       {modules.length > 0 && (
         <>
@@ -249,7 +295,7 @@ export function NotificationsPanel() {
                         <li key={k.kind}>
                           <span>{k.label}</span>
                           <div className="notify-kinds__choices" role="radiogroup" aria-label={k.label}>
-                            {choicesFor(k).map((c) => (
+                            {CHOICES.map((c) => (
                               <button
                                 key={c}
                                 type="button"

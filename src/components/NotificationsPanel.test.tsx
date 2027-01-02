@@ -128,7 +128,7 @@ describe('notifications in Us', () => {
     expect(await screen.findByText('No more notifications from Groceries')).toBeInTheDocument()
   })
 
-  test('a module folds open to choose each kind: On, Evening or Off', async () => {
+  test('a module folds open to turn each kind on or off', async () => {
     browserPush()
     const { api } = fakeApi({ loggedIn: true, enabled: ['todos'], prefs: { 'todos.finished': 'off' } })
     await openUs(api)
@@ -137,17 +137,29 @@ describe('notifications in Us', () => {
 
     const forYou = screen.getByRole('radiogroup', { name: 'A job for you' })
     expect(within(forYou).getByRole('radio', { name: 'On' })).toHaveAttribute('aria-checked', 'true')
-    const either = screen.getByRole('radiogroup', { name: 'A job for either of us' })
-    expect(within(either).getByRole('radio', { name: 'Evening' })).toHaveAttribute('aria-checked', 'true')
     const done = screen.getByRole('radiogroup', { name: 'A job you added is done' })
     expect(within(done).getByRole('radio', { name: 'Off' })).toHaveAttribute('aria-checked', 'true')
-    // The 10:00 push is at a fixed time, so it's only on or off.
-    const today = screen.getByRole('radiogroup', { name: "Today's jobs, at 10:00" })
-    expect(within(today).queryByRole('radio', { name: 'Evening' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: 'Evening' })).not.toBeInTheDocument()
 
-    fireEvent.click(within(forYou).getByRole('radio', { name: 'Evening' }))
-    expect(within(forYou).getByRole('radio', { name: 'Evening' })).toHaveAttribute('aria-checked', 'true')
-    expect(api.setNotificationPref).toHaveBeenCalledWith('todos.assigned', 'summary')
+    fireEvent.click(within(forYou).getByRole('radio', { name: 'Off' }))
+    expect(within(forYou).getByRole('radio', { name: 'Off' })).toHaveAttribute('aria-checked', 'true')
+    expect(api.setNotificationPref).toHaveBeenCalledWith('todos.assigned', 'off')
+  })
+
+  test('you pick your own hours', async () => {
+    browserPush()
+    const { api } = fakeApi({ loggedIn: true, enabled: ['todos'], hours: { starts: 8, ends: 22 } })
+    await openUs(api)
+    const from = await screen.findByRole('combobox', { name: 'From' })
+    await waitFor(() => expect(from).toHaveValue('8'))
+    expect(screen.getByText(/from 08:00 to 22:00/)).toBeInTheDocument()
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'To' }), { target: { value: '0' } })
+    expect(api.setNotificationHours).toHaveBeenCalledWith({ starts: 8, ends: 0 })
+    expect(screen.getByText(/from 08:00 to midnight/)).toBeInTheDocument()
+
+    fireEvent.change(from, { target: { value: '0' } })
+    expect(screen.getByText('Nest can notify you at any time of day.')).toBeInTheDocument()
   })
 
   test('a switched-off module hides its choices', async () => {

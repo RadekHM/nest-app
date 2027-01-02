@@ -32,11 +32,11 @@ export interface NotificationKind {
   /** Plain words for Us → Notifications: 'A job for you'. */
   label: string
   /**
-   * now: right away; bundled: joined with others after a few quiet minutes;
-   * summary: in the 22:00 push; morning: in the 10:00 push; at: at its own
-   * time (morning and at are only on or off).
+   * now: right away; bundled: joined with others of its kind, a minute after
+   * the last one; morning: in the push when your hours start; at: at its own
+   * time. All of them wait while it's outside your hours.
    */
-  level: 'now' | 'bundled' | 'summary' | 'morning' | 'at'
+  level: 'now' | 'bundled' | 'morning' | 'at'
 }
 
 export interface ModuleDef {
@@ -111,9 +111,9 @@ export const MODULES: ModuleDef[] = [
     Blurb: RecipesBlurb,
     Screen: Recipes,
     notifications: [
-      { kind: 'recipes.added', label: 'A new recipe', level: 'summary' },
-      { kind: 'recipes.hearted', label: 'Someone loved your recipe', level: 'summary' },
-      { kind: 'recipes.cooked', label: 'Someone cooked your recipe', level: 'summary' },
+      { kind: 'recipes.added', label: 'A new recipe', level: 'bundled' },
+      { kind: 'recipes.hearted', label: 'Someone loved your recipe', level: 'bundled' },
+      { kind: 'recipes.cooked', label: 'Someone cooked your recipe', level: 'bundled' },
     ],
     useNews: useRecipesNews,
     tint: 'var(--butter)',
@@ -135,9 +135,9 @@ export const MODULES: ModuleDef[] = [
     notifications: [
       { kind: 'todos.assigned', label: 'A job for you', level: 'now' },
       { kind: 'todos.turn', label: 'Your turn on a chore', level: 'now' },
-      { kind: 'todos.today', label: "Today's jobs, at 10:00", level: 'morning' },
-      { kind: 'todos.added', label: 'A job for either of us', level: 'summary' },
-      { kind: 'todos.finished', label: 'A job you added is done', level: 'summary' },
+      { kind: 'todos.today', label: "Today's jobs, when your hours start", level: 'morning' },
+      { kind: 'todos.added', label: 'A job for either of us', level: 'bundled' },
+      { kind: 'todos.finished', label: 'A job you added is done', level: 'bundled' },
     ],
     useNews: useTodosNews,
     tint: 'var(--peach)',
@@ -157,9 +157,9 @@ export const MODULES: ModuleDef[] = [
     Blurb: WishesBlurb,
     Screen: Wishes,
     notifications: [
-      { kind: 'wishlists.added', label: 'A new wish on their shelf', level: 'summary' },
-      { kind: 'wishlists.ours', label: 'A new wish for Ours', level: 'summary' },
-      { kind: 'wishlists.tomorrow', label: 'A special day tomorrow', level: 'summary' },
+      { kind: 'wishlists.added', label: 'A new wish on their shelf', level: 'bundled' },
+      { kind: 'wishlists.ours', label: 'A new wish for Ours', level: 'bundled' },
+      { kind: 'wishlists.tomorrow', label: 'A special day tomorrow, at 22:00', level: 'at' },
       { kind: 'wishlists.today', label: 'The day itself, at 09:00', level: 'at' },
     ],
     useNews: useWishesNews,
@@ -191,9 +191,9 @@ export const MODULES: ModuleDef[] = [
       { kind: 'games.drawing', label: 'A drawing for you to guess', level: 'bundled' },
       { kind: 'games.guessed', label: 'Your drawing was guessed', level: 'bundled' },
       { kind: 'games.champ_solved', label: 'Daily Champ solved before you', level: 'bundled' },
-      { kind: 'games.today', label: "Today's games, at 10:00", level: 'morning' },
+      { kind: 'games.today', label: "Today's games, when your hours start", level: 'morning' },
       { kind: 'games.reminder', label: 'Doodle not done yet, at 21:00', level: 'at' },
-      { kind: 'games.champ_result', label: 'Who won Daily Champ', level: 'summary' },
+      { kind: 'games.champ_result', label: 'Who won Daily Champ', level: 'bundled' },
     ],
     useNews: useGamesNews,
     tint: 'var(--butter)',

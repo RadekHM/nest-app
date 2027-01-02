@@ -37,7 +37,7 @@ import type { Section } from './groceries'
 import { SendError, type Currency, type ListItem, type ListOp } from './live-list'
 import type { Book, BookOp, Cooked, Heart, Recipe } from './recipe-book'
 import type { ImportRequest, ImportResult } from './recipe-import'
-import type { NotifyLevel, PushDevice } from './push'
+import { DEFAULT_NOTIFY_HOURS, type NotifyHours, type NotifyLevel, type PushDevice } from './push'
 import { savedSession, supabase } from './supabase'
 
 export const EMAIL_DOMAIN = 'nest.home'
@@ -1132,6 +1132,20 @@ export const api = {
     const { error } = await supabase
       .from('notification_prefs')
       .upsert({ scope, level, updated_at: new Date().toISOString() }, { onConflict: 'user_id,scope' })
+    if (error) throw error
+  },
+
+  /** When Nest may notify you. Nothing saved yet means the usual 10:00 to midnight. */
+  async notificationHours(): Promise<NotifyHours> {
+    const { data, error } = await supabase.from('notification_hours').select('starts, ends').maybeSingle()
+    if (error) throw error
+    return data ? { starts: data.starts, ends: data.ends } : { ...DEFAULT_NOTIFY_HOURS }
+  },
+
+  async setNotificationHours(hours: NotifyHours): Promise<void> {
+    const { error } = await supabase
+      .from('notification_hours')
+      .upsert({ ...hours, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
     if (error) throw error
   },
 

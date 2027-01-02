@@ -163,6 +163,7 @@ describe('Games', () => {
     const r = (result: string) => g('champ_result', { result, mine: 3, theirs: 5, other: 'Didem' }, null)
     expect(compose(push([r('won')], 'evening'), TODAY)?.body).toBe('Daily Champ: you won today (3 vs 5 guesses)')
     expect(compose(push([r('lost')], 'evening'), TODAY)?.body).toBe('Daily Champ: Didem won today (3 vs 5 guesses)')
+    expect(compose(push([r('nobody')]), TODAY)?.body).toBe("Daily Champ: neither of you found today's champion")
   })
 })
 

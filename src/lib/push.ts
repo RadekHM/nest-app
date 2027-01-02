@@ -4,8 +4,19 @@
 import { isInstalled, isIos } from './device'
 import { readLocal, writeLocal } from './storage'
 
-/** A person's choice for a module (or later, one kind of event). */
-export type NotifyLevel = 'on' | 'summary' | 'off'
+/** A person's choice for a module, or one kind of event in it. */
+export type NotifyLevel = 'on' | 'off'
+
+/**
+ * When Nest may notify you, as whole hours in Oslo time: from `starts` up to
+ * `ends` (which can be past midnight). The same hour twice means all day.
+ */
+export interface NotifyHours {
+  starts: number
+  ends: number
+}
+
+export const DEFAULT_NOTIFY_HOURS: NotifyHours = { starts: 10, ends: 0 }
 
 /** What the server needs to reach this device. */
 export interface PushDevice {

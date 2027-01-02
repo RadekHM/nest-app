@@ -107,6 +107,7 @@ beforeEach(async () => {
     delete from public.notification_events;
     delete from public.notification_log;
     delete from public.notification_runs;
+    delete from public.notification_hours;
     delete from public.shopping_trips;
     delete from public.list_items;
     delete from public.game_rounds;
@@ -118,12 +119,12 @@ beforeEach(async () => {
 })
 
 describe('Groceries', () => {
-  test('things added when nobody is shopping are gathered for the other person', async () => {
+  test('things added when nobody is shopping go to the other person, joined into one push', async () => {
     await addItem(groceries, 'Milk')
     await addItem(groceries, 'Eggs')
     expect(await waiting()).toMatchObject([
-      { recipient: DIDEM, actor: RADEK, kind: 'added', mode: 'gather', data: { name: 'Milk', list: 'Groceries' } },
-      { recipient: DIDEM, kind: 'added', mode: 'gather', data: { name: 'Eggs' } },
+      { recipient: DIDEM, actor: RADEK, kind: 'added', mode: 'bundled', data: { name: 'Milk', list: 'Groceries' } },
+      { recipient: DIDEM, kind: 'added', mode: 'bundled', data: { name: 'Eggs' } },
     ])
   })
 
@@ -148,7 +149,7 @@ describe('Groceries', () => {
     await tick(milk)
     await db.exec(`delete from public.notification_events; update public.shopping_trips set last_tick_at = now() - interval '61 minutes'`)
     await addItem(groceries, 'Bread')
-    expect(await waiting()).toMatchObject([{ recipient: DIDEM, kind: 'added', mode: 'gather' }])
+    expect(await waiting()).toMatchObject([{ recipient: DIDEM, kind: 'added', mode: 'bundled' }])
   })
 
   test('Done shopping tells the others what was found and what was not', async () => {
@@ -246,7 +247,7 @@ describe('Games', () => {
     expect(await waiting()).toMatchObject([{ recipient: DIDEM, actor: RADEK, kind: 'champ_solved', data: { guesses: 4 } }])
     await db.exec('delete from public.notification_events')
     await play(r, DIDEM, 6, 20)
-    expect(await waiting()).toEqual([])
+    expect((await waiting()).map((w) => w.kind)).toEqual(['champ_result', 'champ_result'])
   })
 
   test('a drawing guessed before its push goes out is not sent', async () => {
@@ -269,7 +270,7 @@ describe('Games', () => {
     await onBehalfOf(DIDEM, () =>
       db.query(`update public.champ_plays set guesses = 6, solved_at = now() where round_id = $1 and player = $2`, [r, DIDEM]),
     )
-    expect(await waiting()).toEqual([])
+    expect((await waiting()).map((w) => w.kind)).not.toContain('champ_solved')
   })
 
   test('10:00 leaves out what was already done after midnight', async () => {
@@ -311,30 +312,48 @@ describe('Games', () => {
     expect(await take('2026-12-02 21:00')).toEqual([])
   })
 
+  test('the reminder comes before your quiet time if that starts earlier', async () => {
+    await db.query(`insert into public.notification_hours (user_id, starts, ends) values ($1, 10, 21)`, [DIDEM])
+    await round('doodle', '2026-12-02', 'drawing', DIDEM)
+    expect(await take('2026-12-02 20:00')).toMatchObject([{ recipient: DIDEM, events: [{ kind: 'reminder' }] }])
+    expect(await take('2026-12-02 21:00')).toEqual([])
+  })
+
   test('21:00 reminds someone even if nobody opened Doodle today', async () => {
     const pushes = await take('2026-12-02 21:00')
     expect(pushes).toHaveLength(1)
     expect(pushes[0].events[0].data).toMatchObject({ move: 'draw' })
   })
 
-  test('22:00 says who won Daily Champ once both have played', async () => {
+  test('who won Daily Champ goes as soon as you have both found it, once', async () => {
     const r = await round('champ', '2026-12-02', 'open')
     await play(r, RADEK, 3, 10)
     await play(r, DIDEM, 5, 5)
-    await db.exec('delete from public.notification_events')
-    const pushes = await take('2026-12-02 22:00')
-    const results = Object.fromEntries(pushes.map((p) => [p.recipient, p.events.find((e) => e.kind === 'champ_result')?.data]))
+    const results = Object.fromEntries(
+      (await waiting()).filter((w) => w.kind === 'champ_result').map((w) => [w.recipient, [w.actor, w.data]]),
+    )
     expect(results).toEqual({
-      [RADEK]: { result: 'won', mine: 3, theirs: 5, other: 'Didem' },
-      [DIDEM]: { result: 'lost', mine: 5, theirs: 3, other: 'Radek' },
+      [RADEK]: [null, { result: 'won', mine: 3, theirs: 5, other: 'Didem' }],
+      [DIDEM]: [null, { result: 'lost', mine: 5, theirs: 3, other: 'Radek' }],
     })
+    await db.exec('delete from public.notification_events')
+    await db.query(`update public.champ_plays set guesses = guesses where round_id = $1`, [r])
+    expect(await waiting()).toEqual([])
   })
 
-  test('22:00 says nothing while one of you is still playing', async () => {
+  test('running out of guesses counts as finished', async () => {
     const r = await round('champ', '2026-12-02', 'open')
     await play(r, RADEK, 3, 10)
-    await db.exec('delete from public.notification_events')
-    expect(await take('2026-12-02 22:00')).toEqual([])
+    await play(r, DIDEM, 14, null)
+    expect((await waiting()).filter((w) => w.kind === 'champ_result')).toEqual([])
+    await db.query(`update public.champ_plays set guesses = public.champ_max_guesses() where round_id = $1 and player = $2`, [r, DIDEM])
+    expect((await waiting()).find((w) => w.recipient === DIDEM && w.kind === 'champ_result')?.data).toMatchObject({ result: 'lost' })
+  })
+
+  test('nothing about who won while one of you is still playing', async () => {
+    const r = await round('champ', '2026-12-02', 'open')
+    await play(r, RADEK, 3, 10)
+    expect((await waiting()).map((w) => w.kind)).toEqual(['champ_solved'])
   })
 })
 
@@ -356,12 +375,12 @@ describe('Wishes', () => {
   const claim = (item: string, who: typeof asRadek, occasion: string | null = null) =>
     who(() => db.query(`insert into public.wish_claims (item_id, occasion_id) values ($1, $2)`, [item, occasion]))
 
-  test('a wish on your own shelf or on Ours goes in the evening summary for the other person', async () => {
+  test('a wish on your own shelf or on Ours goes to the other person', async () => {
     await wish('Bag', asDidem, { wish_for: DIDEM, love: 3 })
     await wish('Robot vacuum', asRadek)
     expect(await waiting()).toMatchObject([
-      { recipient: RADEK, actor: DIDEM, kind: 'added', mode: 'summary', data: { name: 'Bag', love: 3 } },
-      { recipient: DIDEM, actor: RADEK, kind: 'ours', mode: 'summary', data: { name: 'Robot vacuum' } },
+      { recipient: RADEK, actor: DIDEM, kind: 'added', mode: 'bundled', data: { name: 'Bag', love: 3 } },
+      { recipient: DIDEM, actor: RADEK, kind: 'ours', mode: 'bundled', data: { name: 'Robot vacuum' } },
     ])
   })
 
@@ -382,18 +401,31 @@ describe('Wishes', () => {
     expect(evening).toMatchObject([
       {
         recipient: RADEK,
-        push_kind: 'evening',
+        push_kind: 'at',
         events: [{ kind: 'tomorrow', data: { occasion: "Didem's birthday", people: [{ name: 'Didem', wishes: 2, must: 1 }], surprises: 1 } }],
       },
     ])
     // Not a word to Didem about her own day, and nothing at all about the necklace.
     expect(JSON.stringify(evening)).not.toContain('Necklace')
 
-    const morning = await take('2026-12-03 09:00')
-    expect(Object.fromEntries(morning.map((p) => [p.recipient, [p.push_kind, p.events[0].data]]))).toEqual({
-      [RADEK]: ['at', { occasion: "Didem's birthday", occasion_kind: 'birthday', mine: false }],
-      [DIDEM]: ['at', { occasion: "Didem's birthday", occasion_kind: 'birthday', mine: true }],
+    // 09:00 is in the usual quiet time, so the greeting comes with the 10:00 push.
+    expect(await take('2026-12-03 09:00')).toEqual([])
+    const morning = await take('2026-12-03 10:00')
+    expect(
+      Object.fromEntries(morning.map((p) => [p.recipient, [p.push_kind, p.events.find((e) => e.kind === 'today' && 'occasion' in e.data)?.data]])),
+    ).toEqual({
+      [RADEK]: ['morning', { occasion: "Didem's birthday", occasion_kind: 'birthday', mine: false }],
+      [DIDEM]: ['morning', { occasion: "Didem's birthday", occasion_kind: 'birthday', mine: true }],
     })
+  })
+
+  test('the greeting comes at 09:00 for someone whose hours start earlier', async () => {
+    await day("Didem's birthday", 'birthday', DIDEM, 12, 3)
+    await db.query(`insert into public.notification_hours (user_id, starts, ends) values ($1, 7, 0)`, [DIDEM])
+    await take('2026-12-02 22:00')
+    await db.query(`update public.notification_events set created_at = $1 where taken_at is null`, [oslo('2026-12-02 22:00')])
+    await take('2026-12-03 07:00')
+    expect(await take('2026-12-03 09:00')).toMatchObject([{ recipient: DIDEM, push_kind: 'at', events: [{ data: { mine: true } }] }])
   })
 
   test('the evening before a shared day: each hears about the other, surprises only to the giver', async () => {
@@ -415,7 +447,7 @@ describe('Wishes', () => {
     await day('Christmas', 'christmas', null, 12, 24)
     await db.query(`update public.household_modules set enabled = false where module_key = 'wishlists'`)
     expect(await take('2026-12-23 22:00')).toEqual([])
-    expect(await take('2026-12-24 09:00')).toEqual([])
+    expect(await waiting()).toEqual([])
   })
 
   test('29 February falls on the 28th in other years', async () => {
@@ -431,9 +463,9 @@ describe('Recipes', () => {
   const recipe = (title: string, who: typeof asRadek) =>
     who(() => db.query<{ id: string }>(`insert into public.recipes (title) values ($1) returning id`, [title])).then((r) => r.rows[0].id)
 
-  test('a new recipe goes in the evening summary for the others', async () => {
+  test('a new recipe goes to the others', async () => {
     await recipe('Lahmacun', asDidem)
-    expect(await waiting()).toMatchObject([{ recipient: RADEK, actor: DIDEM, kind: 'added', mode: 'summary', data: { title: 'Lahmacun' } }])
+    expect(await waiting()).toMatchObject([{ recipient: RADEK, actor: DIDEM, kind: 'added', mode: 'bundled', data: { title: 'Lahmacun' } }])
   })
 
   test('a heart or a cooked meal tells the one who added the recipe, never yourself', async () => {

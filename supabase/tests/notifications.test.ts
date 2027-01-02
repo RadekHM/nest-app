@@ -116,6 +116,7 @@ beforeEach(async () => {
     delete from public.notification_log;
     delete from public.notification_runs;
     delete from public.notification_prefs;
+    delete from public.notification_hours;
     delete from public.app_presence;
     delete from public.list_items where list_id = '${todos}';
     update public.household_modules set enabled = true where module_key = 'todos';
@@ -143,9 +144,9 @@ describe('who hears about a job', () => {
     expect(await waiting()).toEqual([])
   })
 
-  test('a job for either of us tells the other person in the evening', async () => {
+  test('a job for either of us tells the other person, joined with any others', async () => {
     await addJob('Clean the oven')
-    expect(await waiting()).toMatchObject([{ recipient: DIDEM, kind: 'added', mode: 'summary' }])
+    expect(await waiting()).toMatchObject([{ recipient: DIDEM, kind: 'added', mode: 'bundled' }])
   })
 
   test('moving a job to someone tells them right away', async () => {
@@ -169,11 +170,11 @@ describe('who hears about a job', () => {
     expect(await waiting()).toMatchObject([{ recipient: DIDEM, kind: 'turn', mode: 'now' }])
   })
 
-  test('finishing a job someone added for you tells them in the evening', async () => {
+  test('finishing a job someone added for you tells them', async () => {
     const id = await addJob('Fix the shelf', { assigned_to: DIDEM })
     await db.exec('delete from public.notification_events')
     await asDidem(() => db.query(`update public.list_items set got = 1 where id = $1`, [id]))
-    expect(await waiting()).toMatchObject([{ recipient: RADEK, actor: DIDEM, kind: 'finished', mode: 'summary' }])
+    expect(await waiting()).toMatchObject([{ recipient: RADEK, actor: DIDEM, kind: 'finished', mode: 'bundled' }])
   })
 
   test('a job done, moved or removed before its push goes out is not sent', async () => {
@@ -224,15 +225,8 @@ describe('your choices in Us', () => {
     expect(await waiting()).toMatchObject([{ kind: 'assigned', mode: 'now' }])
   })
 
-  test('Summary moves it to the evening, On brings a summary kind forward', async () => {
-    await pref(DIDEM, 'todos.assigned', 'summary')
-    await pref(DIDEM, 'todos.added', 'on')
-    await addJob('Call the dentist', { assigned_to: DIDEM })
-    await addJob('Clean the oven')
-    expect((await waiting()).map((w) => [w.kind, w.mode])).toEqual([
-      ['assigned', 'summary'],
-      ['added', 'bundled'],
-    ])
+  test('there is no evening choice any more: it is on or off', async () => {
+    await expect(pref(DIDEM, 'todos.assigned', 'summary')).rejects.toThrow()
   })
 
   test('nothing is queued for a module the household switched off', async () => {
@@ -269,26 +263,24 @@ describe('when it goes out', () => {
     expect(pushes[0].events).toHaveLength(2)
   })
 
-  test('"bundled" waits for 5 quiet minutes', async () => {
+  test('"bundled" goes a minute after the last one joined', async () => {
     await event('added', 'bundled', '2026-12-01 12:00')
-    await event('added', 'bundled', '2026-12-01 12:03')
-    expect(await take('2026-12-01 12:07')).toEqual([])
-    expect(await take('2026-12-01 12:08')).toMatchObject([{ events: [{}, {}] }])
+    await event('added', 'bundled', '2026-12-01 12:01')
+    expect(await take('2026-12-01 12:01')).toEqual([])
+    expect(await take('2026-12-01 12:02')).toMatchObject([{ events: [{}, {}] }])
   })
 
-  test('"gather" waits for 10 quiet minutes', async () => {
+  test('evening and gathered kinds from before go the same way', async () => {
+    await event('added', 'summary', '2026-12-01 12:00')
     await event('added', 'gather', '2026-12-01 12:00')
-    expect(await take('2026-12-01 12:09')).toEqual([])
-    expect(await take('2026-12-01 12:10')).toHaveLength(1)
+    expect((await waiting()).map((w) => w.mode)).toEqual(['bundled', 'bundled'])
+    expect(await take('2026-12-01 12:01')).toMatchObject([{ push_kind: 'bundle', events: [{}, {}] }])
   })
 
-  test('nothing waits more than 100 minutes, even if things keep coming', async () => {
-    for (let m = 0; m < 100; m += 4) {
-      const hh = 12 + Math.floor(m / 60)
-      await event('added', 'bundled', `2026-12-01 ${hh}:${String(m % 60).padStart(2, '0')}`)
-    }
-    expect(await take('2026-12-01 13:39')).toEqual([])
-    expect(await take('2026-12-01 13:40')).toHaveLength(1)
+  test('nothing waits more than 3 minutes, even if things keep coming', async () => {
+    for (const m of ['00', '01', '02', '03']) await event('added', 'bundled', `2026-12-01 12:${m}`)
+    expect(await take('2026-12-01 12:02')).toEqual([])
+    expect(await take('2026-12-01 12:03')).toMatchObject([{ events: [{}, {}, {}, {}] }])
   })
 
   test('quiet hours hold everything until the 10:00 push', async () => {
@@ -325,34 +317,64 @@ describe('when it goes out', () => {
     expect(await due('2026-12-03 12:30')).toBe(false)
   })
 
-  test('summary events wait for the 22:00 push', async () => {
-    await event('added', 'summary', '2026-12-01 12:00')
-    await event('finished', 'summary', '2026-12-01 15:00')
-    expect(await take('2026-12-01 21:59')).toEqual([])
-    expect(await take('2026-12-01 22:00')).toMatchObject([{ push_kind: 'evening', events: [{}, {}] }])
+  test('"at" events go at their time, or when your hours start', async () => {
+    await db.query(`select public.notify($1, 'todos', 'day', 'at', '{}', null, $2, null)`, [[DIDEM], oslo('2026-12-24 12:00')])
+    expect(await take('2026-12-24 11:59')).toEqual([])
+    expect(await take('2026-12-24 12:00')).toMatchObject([{ push_kind: 'at', topic: 'todos.day' }])
+
+    await db.query(`select public.notify($1, 'todos', 'day', 'at', '{}', null, $2, null)`, [[DIDEM], oslo('2026-12-25 09:00')])
+    await db.query(`update public.notification_events set created_at = $1 where taken_at is null`, [oslo('2026-12-24 22:00')])
+    expect(await take('2026-12-25 09:00')).toEqual([])
+    expect(await take('2026-12-25 10:00')).toMatchObject([{ push_kind: 'morning', events: [{ kind: 'day' }] }])
+  })
+})
+
+describe('your own hours', () => {
+  const hours = (who: string, starts: number, ends: number) =>
+    db.query(
+      `insert into public.notification_hours (user_id, starts, ends) values ($1, $2, $3)
+       on conflict (user_id) do update set starts = excluded.starts, ends = excluded.ends`,
+      [who, starts, ends],
+    )
+
+  test('each person picks when Nest may notify them', async () => {
+    await hours(DIDEM, 7, 22)
+    await event('assigned', 'now', '2026-12-02 22:30')
+    expect(await take('2026-12-02 22:30')).toEqual([])
+    expect(await due('2026-12-03 06:59')).toBe(false)
+    expect(await take('2026-12-03 07:00')).toMatchObject([{ recipient: DIDEM, push_kind: 'morning', events: [{ kind: 'assigned' }] }])
   })
 
-  test('"at" events go at their time, even in quiet hours', async () => {
-    await db.query(`select public.notify($1, 'todos', 'day', 'at', '{}', null, $2, null)`, [[DIDEM], oslo('2026-12-24 09:00')])
-    expect(await take('2026-12-24 08:59')).toEqual([])
-    expect(await take('2026-12-24 09:00')).toMatchObject([{ push_kind: 'at', topic: 'todos.day' }])
+  test('hours can run past midnight', async () => {
+    await hours(DIDEM, 12, 2)
+    await event('assigned', 'now', '2026-12-03 01:30')
+    expect(await take('2026-12-03 01:30')).toMatchObject([{ push_kind: 'bundle' }])
+    await event('assigned', 'now', '2026-12-03 02:30')
+    expect(await take('2026-12-03 02:30')).toEqual([])
+  })
+
+  test('the same start and end means all day', async () => {
+    await hours(DIDEM, 8, 8)
+    await event('assigned', 'now', '2026-12-03 03:00')
+    expect(await take('2026-12-03 03:00')).toMatchObject([{ push_kind: 'bundle' }])
+  })
+
+  test('you can only set your own hours', async () => {
+    await expect(
+      asRadek(() => db.query(`insert into public.notification_hours (user_id, starts, ends) values ($1, 7, 22)`, [DIDEM])),
+    ).rejects.toThrow()
+    await asDidem(() => db.query(`insert into public.notification_hours (starts, ends) values (7, 22)`))
+    const mine = await asRadek(() => db.query(`select * from public.notification_hours`))
+    expect(mine.rows).toEqual([])
   })
 })
 
 describe('the calm rules', () => {
-  test('10 pushes a day, the rest waits for the 10:00 push', async () => {
+  test('there is no daily limit', async () => {
     for (let i = 0; i < 12; i++) {
       await event('assigned', 'now', '2026-12-01 12:00', DIDEM, `todos.t${i}`)
     }
-    const first = await take('2026-12-01 12:00')
-    expect(first).toHaveLength(10)
-    expect(await take('2026-12-01 18:00')).toEqual([])
-    expect(await due('2026-12-01 18:00')).toBe(false)
-    const morning = await take('2026-12-02 10:00')
-    expect(morning).toMatchObject([{ push_kind: 'morning', events: [{}, {}] }])
-    // A new day: bundles go out again.
-    await event('assigned', 'now', '2026-12-02 11:00')
-    expect(await take('2026-12-02 11:00')).toMatchObject([{ push_kind: 'bundle' }])
+    expect(await take('2026-12-01 12:00')).toHaveLength(12)
   })
 
   test('nothing is pushed while Nest is open, and it counts as seen', async () => {
