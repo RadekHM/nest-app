@@ -150,6 +150,21 @@ describe('the To-dos list', () => {
     expect(screen.getByText('All done for today')).toBeInTheDocument()
   })
 
+  test('ticking the last two right after each other sends it too', async () => {
+    open([job('Fix the tap', { due_on: today }), job('Water the plants', { due_on: day(-1) })])
+    fireEvent.click(await screen.findByRole('button', { name: 'Tick Fix the tap' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tick Water the plants' }))
+    expect(await screen.findByText('All done for today!')).toBeInTheDocument()
+  })
+
+  test('a very long job is cut to what fits, so it still saves', async () => {
+    const { list } = open()
+    await screen.findByText('1 for today')
+    type(`Write ${'x'.repeat(100)}`)
+    submit()
+    await waitFor(() => expect(list.items.find((i) => i.name.startsWith('Write'))?.name).toHaveLength(80))
+  })
+
   test('“Just mine” hides jobs that are only for the other person', async () => {
     open([job('Fix the tap', { assigned_to: 'u-radek' }), job('Plan the party', { assigned_to: 'u-didem' }), job('Paint the shed')])
     await screen.findByRole('button', { name: 'Edit Plan the party' })

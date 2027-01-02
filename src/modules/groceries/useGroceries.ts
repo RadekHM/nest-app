@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ListRow, MemoryRow } from '../../lib/api'
+import { readJson } from '../../lib/live-list'
 import { useReady } from '../../lib/nest-context'
 import { readLocal, writeLocal } from '../../lib/storage'
 import { useListId } from '../../lib/useListId'
@@ -7,18 +8,26 @@ import { useListId } from '../../lib/useListId'
 /** The household's grocery list id. */
 export const useGroceryListId = () => useListId('groceries')
 
-/** Everything we've added before, most often first. Refreshed after each add. */
+const MEMORY_KEY = 'nest.groceries.memory'
+
+/**
+ * Everything we've added before, most often first. Refreshed after each add,
+ * and kept on the phone so suggestions and shop sections work without signal.
+ */
 export function useGroceryMemory(): { memory: MemoryRow[]; refresh: () => void } {
   const { api } = useReady()
-  const [memory, setMemory] = useState<MemoryRow[]>([])
+  const [memory, setMemory] = useState<MemoryRow[]>(() => readJson<MemoryRow[]>(MEMORY_KEY, []))
   const [round, setRound] = useState(0)
 
   useEffect(() => {
     let alive = true
     api.groceryMemory().then(
-      (rows) => alive && setMemory(rows),
+      (rows) => {
+        writeLocal(MEMORY_KEY, JSON.stringify(rows))
+        if (alive) setMemory(rows)
+      },
       () => {
-        // Suggestions are a nice extra; without signal we simply show none.
+        // No signal: suggest from last time.
       },
     )
     return () => {
@@ -46,18 +55,10 @@ export interface ShoppingLists {
   archive: (id: string, archived: boolean) => Promise<boolean>
 }
 
-function readLists(): ListRow[] {
-  try {
-    return JSON.parse(readLocal(SHOPPING_LISTS_KEY) ?? '[]') as ListRow[]
-  } catch {
-    return []
-  }
-}
-
 /** The extra shopping lists next to the main grocery list, and which one is open. */
 export function useShoppingLists(mainId: string | null): ShoppingLists {
   const { api, data } = useReady()
-  const [lists, setLists] = useState<ListRow[]>(readLists)
+  const [lists, setLists] = useState<ListRow[]>(() => readJson<ListRow[]>(SHOPPING_LISTS_KEY, []))
   const [counts, setCounts] = useState<Record<string, number>>({})
   const [current, setCurrent] = useState<string | null>(() => readLocal(CURRENT_KEY))
   const [round, setRound] = useState(0)

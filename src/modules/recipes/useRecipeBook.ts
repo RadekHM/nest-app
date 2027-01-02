@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { flush } from '../../lib/live-list'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useReady } from '../../lib/nest-context'
 import {
-  applyBookOp,
+  bookSent,
   savedBook,
   upsertRecipe,
   visibleBook,
@@ -11,8 +10,7 @@ import {
   type RecipeFields,
   type RecipePatch,
 } from '../../lib/recipe-book'
-
-const RETRY_MS = 20_000
+import { useSynced, type Store } from '../../lib/useSynced'
 
 export interface RecipeBook {
   book: Book
@@ -40,126 +38,53 @@ export function useRecipeBook(onRefused?: () => void): RecipeBook {
   const { api, data } = useReady()
   const me = data.me.id
 
-  const [server, setServer] = useState<Book>(() => savedBook.book())
-  const [pending, setPending] = useState<BookOp[]>(() => savedBook.outbox())
-  const [loaded, setLoaded] = useState(() => savedBook.book().recipes.length > 0)
-
-  const pendingRef = useRef(pending)
-  const flushing = useRef(false)
-  const refusedRef = useRef(onRefused)
-  useEffect(() => {
-    refusedRef.current = onRefused
-  }, [onRefused])
-
-  const keepServer = useCallback(
-    (update: (book: Book) => Book) =>
-      setServer((book) => {
-        const next = update(book)
-        savedBook.setBook(next)
-        return next
-      }),
-    [],
+  const store = useMemo<Store<Book, BookOp>>(
+    () => ({
+      saved: savedBook.book,
+      save: savedBook.setBook,
+      savedOutbox: savedBook.outbox,
+      saveOutbox: savedBook.setOutbox,
+      fetch: () => api.recipeBook(),
+      send: (op) => api.sendBookOp(op),
+      apply: (book, op, savedAt) => bookSent(book, op, me, savedAt),
+      // The book leaves archived recipes out, so one that's brought back has to be fetched.
+      needsFetch: (op) => op.kind === 'update' && op.patch.archived_at === null,
+    }),
+    [api, me],
   )
-
-  const keepPending = useCallback((ops: BookOp[]) => {
-    pendingRef.current = ops
-    savedBook.setOutbox(ops)
-    setPending(ops)
-  }, [])
-
-  const refetch = useCallback(async () => {
-    try {
-      const book = await api.recipeBook()
-      keepServer(() => book)
-      setLoaded(true)
-    } catch {
-      // No signal: keep showing what the phone has.
-    }
-  }, [api, keepServer])
-
-  const sync = useCallback(async () => {
-    if (flushing.current) return
-    flushing.current = true
-    try {
-      for (;;) {
-        const batch = pendingRef.current
-        if (!batch.length) return
-        const { waiting, refused } = await flush(batch, async (op: BookOp) => {
-          await api.sendBookOp(op)
-          keepServer((book) => applyBookOp(book, op, me))
-        })
-        keepPending([...waiting, ...pendingRef.current.slice(batch.length)])
-        if (refused.length) {
-          refusedRef.current?.()
-          void refetch()
-        }
-        if (waiting.length) return
-      }
-    } finally {
-      flushing.current = false
-    }
-  }, [api, me, keepServer, keepPending, refetch])
-
-  const queue = useCallback(
-    (op: BookOp) => {
-      keepPending([...pendingRef.current, op])
-      void sync()
-    },
-    [keepPending, sync],
-  )
+  const { server, pending, fetched, keep, queue, catchUp } = useSynced(store, onRefused)
+  const [hadSaved] = useState(() => server.recipes.length > 0)
 
   useEffect(() => {
-    const catchUp = () => refetch().then(() => sync())
     void catchUp()
     return api.subscribeBook({
-      onRecipe: (row) => keepServer((book) => upsertRecipe(book, row)),
+      onRecipe: (row) => keep((book) => upsertRecipe(book, row)),
       onHeart: (row) =>
-        keepServer((book) =>
+        keep((book) =>
           book.hearts.some((h) => h.recipe_id === row.recipe_id && h.profile_id === row.profile_id)
             ? book
             : { ...book, hearts: [...book.hearts, row] },
         ),
       onUnheart: (row) =>
-        keepServer((book) => ({
+        keep((book) => ({
           ...book,
           hearts: book.hearts.filter((h) => !(h.recipe_id === row.recipe_id && h.profile_id === row.profile_id)),
         })),
       onCooked: (row) =>
-        keepServer((book) => (book.cooked.some((c) => c.id === row.id) ? book : { ...book, cooked: [...book.cooked, row] })),
-      onUncooked: (id) => keepServer((book) => ({ ...book, cooked: book.cooked.filter((c) => c.id !== id) })),
+        keep((book) => (book.cooked.some((c) => c.id === row.id) ? book : { ...book, cooked: [...book.cooked, row] })),
+      onUncooked: (id) => keep((book) => ({ ...book, cooked: book.cooked.filter((c) => c.id !== id) })),
       onStatus: (live) => {
         if (live) void catchUp()
       },
     })
-  }, [api, keepServer, refetch, sync])
-
-  useEffect(() => {
-    const retry = () => {
-      if (document.visibilityState === 'visible') void sync()
-    }
-    window.addEventListener('online', retry)
-    document.addEventListener('visibilitychange', retry)
-    const timer = window.setInterval(() => pendingRef.current.length && retry(), RETRY_MS)
-    return () => {
-      window.removeEventListener('online', retry)
-      document.removeEventListener('visibilitychange', retry)
-      window.clearInterval(timer)
-    }
-  }, [sync])
+  }, [api, keep, catchUp])
 
   const book = useMemo(() => visibleBook(server, pending, me), [server, pending, me])
 
   const create = useCallback((id: string, recipe: RecipeFields) => queue({ kind: 'create', recipe: { ...recipe, id } }), [queue])
   const update = useCallback((id: string, patch: RecipePatch) => queue({ kind: 'update', id, patch }), [queue])
   const archive = useCallback((id: string) => queue({ kind: 'update', id, patch: { archived_at: new Date().toISOString() } }), [queue])
-  const restore = useCallback(
-    (id: string) => {
-      queue({ kind: 'update', id, patch: { archived_at: null } })
-      // The fetch skips archived recipes, so ask again to get it back.
-      window.setTimeout(() => void refetch(), 800)
-    },
-    [queue, refetch],
-  )
+  const restore = useCallback((id: string) => queue({ kind: 'update', id, patch: { archived_at: null } }), [queue])
   const toggleHeart = useCallback(
     (recipeId: string) => {
       const mine = book.hearts.some((h) => h.recipe_id === recipeId && h.profile_id === me)
@@ -178,7 +103,7 @@ export function useRecipeBook(onRefused?: () => void): RecipeBook {
   )
   const uncooked = useCallback((id: string) => queue({ kind: 'uncooked', id }), [queue])
 
-  return { book, loaded, waiting: pending.length, create, update, archive, restore, toggleHeart, cooked, uncooked }
+  return { book, loaded: fetched || hadSaved, waiting: pending.length, create, update, archive, restore, toggleHeart, cooked, uncooked }
 }
 
 /** Links for private photos, fetched in one go and remembered while the app is open. */

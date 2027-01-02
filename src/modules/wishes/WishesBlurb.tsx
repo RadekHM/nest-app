@@ -40,7 +40,7 @@ function savedItems(kind: 'wishes' | 'gifts' | 'temu'): ListItem[] {
 /** A list's items from the server; an empty list when it can't be read. */
 async function fetchItems(api: Api, kind: 'gifts' | 'temu'): Promise<ListItem[]> {
   try {
-    return await api.listItems((await fetchList(api, kind)).id)
+    return await api.openItems((await fetchList(api, kind)).id)
   } catch {
     return savedItems(kind)
   }
@@ -62,7 +62,7 @@ export function WishesBlurb() {
   useEffect(() => {
     let alive = true
     Promise.all([
-      api.wishList().then((list) => api.listItems(list.id)),
+      api.wishList().then((list) => api.openItems(list.id)),
       api.wishClaims(),
       api.occasions().catch(() => readJson<Occasion[]>(OCCASIONS_KEY, [])),
       fetchItems(api, 'gifts'),
