@@ -146,11 +146,12 @@ describe('the grocery list', () => {
   })
 })
 
-describe('the Home card', () => {
+describe('Everything', () => {
   test('shows how many things to get', async () => {
+    window.location.hash = '#/all'
     const fake = fakeApi({ loggedIn: true, enabled: ['groceries'], items: [itemRow('Milk'), itemRow('Eggs'), itemRow('Bread', { got: 1 })] })
     render(<App api={fake.api} />)
-    const card = await screen.findByRole('button', { name: 'Groceries' })
+    const card = await screen.findByRole('button', { name: /^Groceries/ })
     await waitFor(() => expect(card).toHaveTextContent('2 things to get'))
   })
 })
@@ -239,7 +240,8 @@ describe('our own lists', () => {
     expect(screen.queryByRole('button', { name: /^Change/ })).not.toBeInTheDocument()
   })
 
-  test('the Home card adds up every list', async () => {
+  test('Everything and the basket in the room add up every list', async () => {
+    window.location.hash = '#/all'
     const fake = fakeApi({
       loggedIn: true,
       enabled: ['groceries'],
@@ -247,7 +249,10 @@ describe('our own lists', () => {
       items: [itemRow('Milk'), itemRow('Lamp', { list_id: IKEA.id }), itemRow('Hooks', { list_id: IKEA.id })],
     })
     render(<App api={fake.api} />)
-    const card = await screen.findByRole('button', { name: 'Groceries' })
+    const card = await screen.findByRole('button', { name: /^Groceries/ })
     await waitFor(() => expect(card).toHaveTextContent('3 things to get'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Home' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Groceries' })).toHaveAccessibleDescription('3 to get'))
   })
 })

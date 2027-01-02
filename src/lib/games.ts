@@ -124,7 +124,7 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 
 /** Whose move it is in today's Doodle, and what to say about it. */
 export interface DoodleMoment {
-  /** One line for the Games card and the Home card. */
+  /** One line for the Games card and Everything. */
   line: string
   /** Something is waiting for me to do. */
   myTurn: boolean

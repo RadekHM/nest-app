@@ -106,14 +106,14 @@ describe('home', () => {
     expect(await screen.findByText('Radek will switch on the first lists soon.')).toBeInTheDocument()
   })
 
-  test('shows a card for each module that is switched on', async () => {
+  test('has a piece of furniture for each module that is switched on', async () => {
     render(<App api={fakeApi({ loggedIn: true, enabled: ['groceries', 'finances'] }).api} />)
     expect(await screen.findByRole('button', { name: 'Groceries' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Money' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'To-dos' })).not.toBeInTheDocument()
   })
 
-  test('press and hold a card to pin it to the bar', async () => {
+  test('press and hold a piece to pin it to the bar', async () => {
     const { api } = fakeApi({ loggedIn: true, enabled: ['groceries'] })
     render(<App api={api} />)
     const card = await screen.findByRole('button', { name: 'Groceries' })

@@ -1,0 +1,170 @@
+/* The room fills what's left of the screen. The padding is the bottom bar's
+   space: the drawing runs on behind the bar, and Room.tsx keeps the
+   furniture above it. */
+.room {
+  position: relative;
+  flex: 1;
+  min-height: 460px;
+  padding-bottom: calc(94px + env(safe-area-inset-bottom));
+  overflow: hidden;
+  background: #cfa06a;
+}
+
+.room__svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  font-family: inherit;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.room-tap {
+  cursor: pointer;
+  outline: none;
+}
+
+.room-tap:focus-visible {
+  outline: 3px solid #e8a23b;
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.room-art {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transition: transform 0.25s var(--spring);
+}
+
+.room-tap:active > .room-art {
+  transform: scale(0.95);
+}
+
+/* The birds: now and then a little hop on the spot, and wings out to fly. */
+.room-bird,
+.room-bird__idle {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+
+.room-bird__idle {
+  animation: room-hop 3.8s ease-in-out infinite;
+}
+
+@keyframes room-hop {
+  0%,
+  80%,
+  100% {
+    transform: none;
+  }
+  86% {
+    transform: translateY(-6px);
+  }
+  93% {
+    transform: none;
+  }
+  96% {
+    transform: translateY(-3px);
+  }
+}
+
+.room-bird__wings {
+  opacity: 0;
+}
+
+.room-bird--flying .room-bird__idle {
+  animation: none;
+}
+
+.room-bird--flying .room-bird__wings {
+  opacity: 1;
+}
+
+.room-bird__wing {
+  transform-box: fill-box;
+}
+
+.room-bird__wing--left {
+  transform-origin: 100% 50%;
+}
+
+.room-bird__wing--right {
+  transform-origin: 0% 50%;
+}
+
+.room-bird--flying .room-bird__wing--left {
+  animation: room-flap-left 0.16s ease-in-out infinite alternate;
+}
+
+.room-bird--flying .room-bird__wing--right {
+  animation: room-flap-right 0.16s ease-in-out infinite alternate;
+}
+
+@keyframes room-flap-left {
+  from {
+    transform: rotate(38deg);
+  }
+  to {
+    transform: rotate(-30deg);
+  }
+}
+
+@keyframes room-flap-right {
+  from {
+    transform: rotate(-38deg);
+  }
+  to {
+    transform: rotate(30deg);
+  }
+}
+
+/* Side by side on the sofa. */
+.room-heart > g {
+  animation: room-heart 2.4s ease-in-out infinite;
+}
+
+@keyframes room-heart {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -5px;
+  }
+}
+
+.room-speech {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: pop-in 0.35s var(--spring) both;
+}
+
+.room-snow {
+  animation: room-snow 5s linear infinite;
+}
+
+@keyframes room-snow {
+  from {
+    transform: translateY(-20px);
+  }
+  to {
+    transform: translateY(130px);
+  }
+}
+
+.room-twinkle {
+  animation: room-twinkle 1.8s ease-in-out infinite alternate;
+}
+
+@keyframes room-twinkle {
+  to {
+    opacity: 0.55;
+  }
+}
+
+.room-glow {
+  mix-blend-mode: screen;
+}

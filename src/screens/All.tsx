@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { PinIcon } from '../components/ModuleCard'
+import { PinIcon } from '../components/PinIcon'
 import { enabledModules, moduleName } from '../lib/modules'
 import { useReady } from '../lib/nest-context'
 import { togglePin } from '../lib/pins'
@@ -63,7 +63,7 @@ export function All({ go }: { go: (to: Route) => void }) {
                 </span>
                 <span className="all-row__text">
                   <strong>{m.name}</strong>
-                  <span>{m.blurb}</span>
+                  <span>{m.Blurb ? <m.Blurb /> : m.blurb}</span>
                 </span>
               </button>
               <button

@@ -361,9 +361,9 @@ describe('occasions', () => {
   })
 })
 
-describe('the Home card', () => {
+describe('Everything and the room', () => {
   test('counts Ours and my surprises', async () => {
-    window.location.hash = ''
+    window.location.hash = '#/all'
     const fake = fakeApi({
       loggedIn: true,
       enabled: ['wishlists'],
@@ -375,7 +375,7 @@ describe('the Home card', () => {
   })
 
   test('tells me about the next day close by, with my gifts for it', async () => {
-    window.location.hash = ''
+    window.location.hash = '#/all'
     const soon = new Date()
     soon.setDate(soon.getDate() + 5)
     const fake = fakeApi({
@@ -387,5 +387,9 @@ describe('the Home card', () => {
     })
     render(<App api={fake.api} />)
     expect(await screen.findByText("1 for the home · Didem's birthday in 5 days, 1 gift planned")).toBeInTheDocument()
+
+    // The room is seen by both of us, so it only counts down.
+    fireEvent.click(screen.getByRole('button', { name: 'Home' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Wishes' })).toHaveAccessibleDescription('big day in 5 days'))
   })
 })

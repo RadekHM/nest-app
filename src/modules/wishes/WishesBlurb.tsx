@@ -47,7 +47,7 @@ async function fetchItems(api: Api, kind: 'gifts' | 'temu'): Promise<ListItem[]>
 }
 
 /**
- * The Home card line: "5 for the home, 2 must have · Christmas in 12 days,
+ * The line in Everything: "5 for the home, 2 must have · Christmas in 12 days,
  * 1 gift ready · 3 gifts to buy · 4 for Temu".
  */
 export function WishesBlurb() {

@@ -67,10 +67,10 @@ describe('routes', () => {
 })
 
 test('greetings follow the time of day', () => {
-  expect(greeting(8).text).toBe('Good morning')
-  expect(greeting(14).text).toBe('Good afternoon')
-  expect(greeting(20)).toEqual({ text: 'Good evening', sky: 'moon' })
-  expect(greeting(2).text).toBe('Hello, night owl')
+  expect(greeting(8)).toBe('Good morning')
+  expect(greeting(14)).toBe('Good afternoon')
+  expect(greeting(20)).toBe('Good evening')
+  expect(greeting(2)).toBe('Hello, night owl')
 })
 
 test('the registry matches the modules the database creates', () => {
