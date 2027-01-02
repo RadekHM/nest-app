@@ -105,6 +105,23 @@ describe('showing amounts', () => {
     expect(parseIngredients(text)).toEqual(lines)
   })
 
+  test('opening a recipe to edit it never changes the amounts', () => {
+    const lines: IngredientLine[] = [
+      { name: 'flour', amount: 227, unit: 'g' },
+      { name: 'water', amount: 12.5, unit: 'dl' },
+      { name: 'butter', amount: 1 / 3, unit: 'cup' },
+      { name: 'yeast', amount: 3.25, unit: 'g' },
+      { name: 'saffron', amount: 0.125, unit: 'g' },
+    ]
+    expect(ingredientsToText(lines)).toBe('227 g flour\n12½ dl water\n⅓ cup butter\n3¼ g yeast\n⅛ g saffron')
+    expect(parseIngredients(ingredientsToText(lines))).toEqual(lines)
+  })
+
+  test('a line that was not touched keeps what it had, even if it would read differently', () => {
+    const before: IngredientLine[] = [{ name: 'stock', amount: 1.3333, unit: 'l' }, { name: 'Salt' }]
+    expect(parseIngredients(`${ingredientsToText(before)}\n2 eggs`, before)).toEqual([...before, { name: 'eggs', amount: 2 }])
+  })
+
   test('what a recipe makes', () => {
     expect(describeYield(1, 'servings')).toBe('Serves 1')
     expect(describeYield(4, 'servings')).toBe('Serves 4')
@@ -126,7 +143,14 @@ describe('steps', () => {
     ])
   })
 
+  test('an amount at the start of a step is not a step number', () => {
+    expect(parseSteps('1.5 l water goes in\n2. Stir.')).toEqual(['1.5 l water goes in', 'Stir.'])
+  })
+
   test.each([
+    ['Rest for 1½ hours', 90],
+    ['Simmer 2-3 hours', 180],
+    ['Chill ½ hour', 30],
     ['Bake for 25 min.', 25],
     ['Simmer 20-25 minutes', 25],
     ['Roast for 40 minutes', 40],

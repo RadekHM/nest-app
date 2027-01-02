@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { readJson } from '../../lib/live-list'
 import { useReady } from '../../lib/nest-context'
 import {
   bookSent,
@@ -10,6 +11,7 @@ import {
   type RecipeFields,
   type RecipePatch,
 } from '../../lib/recipe-book'
+import { writeLocal } from '../../lib/storage'
 import { useSynced, type Store } from '../../lib/useSynced'
 
 export interface RecipeBook {
@@ -106,26 +108,49 @@ export function useRecipeBook(onRefused?: () => void): RecipeBook {
   return { book, loaded: fetched || hadSaved, waiting: pending.length, create, update, archive, restore, toggleHeart, cooked, uncooked }
 }
 
-/** Links for private photos, fetched in one go and remembered while the app is open. */
-const photoLinks = new Map<string, string>()
+interface PhotoLink {
+  url: string
+  /** When to ask for a new one, well before the week it works is over. */
+  until: number
+}
 
+const LINKS_KEY = 'nest.recipes.photos'
+const RENEW_MS = 5 * 24 * 60 * 60_000
+/** Long unused links belong to photos that are gone. */
+const FORGET_MS = 60 * 24 * 60 * 60_000
+
+const savedLinks = () => readJson<Record<string, PhotoLink>>(LINKS_KEY, {})
+
+function keepLinks(links: Record<string, string>) {
+  const now = Date.now()
+  const kept = Object.entries(savedLinks()).filter(([, l]) => l.until > now - FORGET_MS)
+  const fresh = Object.entries(links).map(([path, url]) => [path, { url, until: now + RENEW_MS }] as const)
+  writeLocal(LINKS_KEY, JSON.stringify(Object.fromEntries([...kept, ...fresh])))
+}
+
+/**
+ * Links for private photos, fetched in one go and kept on the phone, so the
+ * book opens with its pictures. The photos themselves are kept by the service
+ * worker, which also shows them for a link that's too old (see sw.ts).
+ */
 export function usePhotoLinks(paths: (string | null)[]): Record<string, string> {
   const { api } = useReady()
-  const wanted = useMemo(() => [...new Set(paths.filter((p): p is string => !!p))].sort(), [paths])
-  const key = wanted.join('|')
-  const [, setRound] = useState(0)
+  const key = useMemo(() => [...new Set(paths.filter((p): p is string => !!p))].sort().join('|'), [paths])
+  const [links, setLinks] = useState(savedLinks)
 
   useEffect(() => {
-    const missing = key ? key.split('|').filter((p) => !photoLinks.has(p)) : []
+    const now = Date.now()
+    const have = savedLinks()
+    const missing = key ? key.split('|').filter((p) => !(have[p]?.until > now)) : []
     if (!missing.length) return
     let alive = true
     api.recipePhotoLinks(missing).then(
-      (links) => {
-        for (const [p, url] of Object.entries(links)) photoLinks.set(p, url)
-        if (alive) setRound((r) => r + 1)
+      (fresh) => {
+        keepLinks(fresh)
+        if (alive) setLinks(savedLinks())
       },
       () => {
-        // No signal: the cards show their colour instead of a photo.
+        // No signal: photos seen before still show, the rest get their colour.
       },
     )
     return () => {
@@ -133,5 +158,5 @@ export function usePhotoLinks(paths: (string | null)[]): Record<string, string> 
     }
   }, [api, key])
 
-  return Object.fromEntries(wanted.filter((p) => photoLinks.has(p)).map((p) => [p, photoLinks.get(p) as string]))
+  return useMemo(() => Object.fromEntries(key.split('|').flatMap((p) => (links[p] ? [[p, links[p].url]] : []))), [key, links])
 }

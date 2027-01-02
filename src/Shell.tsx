@@ -6,6 +6,7 @@ import { useRoute } from './lib/route'
 import { useToast } from './lib/toast-context'
 import { useCoins } from './lib/useCoins'
 import { usePushSync } from './lib/usePushSync'
+import { TimerBell } from './modules/recipes/TimerBell'
 import { Admin } from './screens/Admin'
 import { All } from './screens/All'
 import { Home } from './screens/Home'
@@ -20,6 +21,8 @@ export function Shell() {
   usePushSync(api, data.me.id)
   const { jar, pop } = useCoins(api, data.me.id)
   const on = enabledModules(data.modules)
+  // The cooking screen shows its own timers.
+  const cooking = route.name === 'module' && route.key === 'recipes' && route.sub?.[1] === 'cook'
   const pins = data.me.pinned_modules.map((key) => on.find((m) => m.key === key)).filter((m) => m !== undefined)
 
   return (
@@ -34,6 +37,7 @@ export function Shell() {
           No signal. Showing what's saved on this phone.
         </p>
       )}
+      {!cooking && <TimerBell />}
       {pop && <CoinPop key={pop.id} coins={pop.coins} />}
       <BottomBar
         route={route}

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useReady } from '../../lib/nest-context'
+import { useToast } from '../../lib/toast-context'
 import { shrinkPhoto } from '../../lib/photo'
 import { IMPORT_TROUBLE, photoToBase64, queueImports, type ImportedRecipe } from '../../lib/recipe-import'
 import { recipesRoute, type Go } from './nav'
 
 const MAX_PHOTOS = 4
+const NOT_READ = 'That recipe couldn’t be read. Try it again from Recipes.'
 
 /** "+ New": write it, or bring it in from a photo or a link. */
 export function NewRecipeSheet({ go, onClose }: { go: Go; onClose: () => void }) {
@@ -89,6 +91,7 @@ const READING_WORDS = {
 /** Bringing recipes in from notebook photos or a link. */
 export function ImportRecipe({ mode, go }: { mode: 'photo' | 'link'; go: Go }) {
   const { api } = useReady()
+  const toast = useToast()
   const [photos, setPhotos] = useState<Picked[]>([])
   const [link, setLink] = useState('')
   const [reading, setReading] = useState(false)
@@ -112,6 +115,14 @@ export function ImportRecipe({ mode, go }: { mode: 'photo' | 'link'; go: Go }) {
   // The previews are made on the phone; let them go when leaving.
   useEffect(() => () => photosRef.current.forEach((p) => URL.revokeObjectURL(p.url)), [])
 
+  const here = useRef(true)
+  useEffect(() => {
+    here.current = true
+    return () => {
+      here.current = false
+    }
+  }, [])
+
   const addPhotos = (e: ChangeEvent<HTMLInputElement>) => {
     const files = [...(e.target.files ?? [])].filter((f) => f.type.startsWith('image/'))
     e.target.value = ''
@@ -131,6 +142,15 @@ export function ImportRecipe({ mode, go }: { mode: 'photo' | 'link'; go: Go }) {
     if (first) go(recipesRoute(first, 'new'))
   }
 
+  // She went to do something else meanwhile: put them in line, and say so.
+  const leaveReady = (recipes: ImportedRecipe[]) => {
+    const first = queueImports(recipes, mode)
+    if (!first) return
+    toast(recipes.length === 1 ? `${recipes[0].title} is ready to check` : `${recipes.length} recipes are ready to check`, {
+      action: { label: 'Check', onClick: () => go(recipesRoute(first, 'new')) },
+    })
+  }
+
   const read = async () => {
     setTrouble(null)
     setReading(true)
@@ -148,11 +168,15 @@ export function ImportRecipe({ mode, go }: { mode: 'photo' | 'link'; go: Go }) {
       } else {
         result = await api.importRecipe({ action: 'link', url: withScheme(link) })
       }
-      if (!result.ok) setTrouble(IMPORT_TROUBLE[result.reason])
+      if (!here.current) {
+        if (result.ok) leaveReady(result.recipes)
+        else toast(NOT_READ)
+      } else if (!result.ok) setTrouble(IMPORT_TROUBLE[result.reason])
       else if (result.recipes.length === 1) open(result.recipes)
       else setFound(result.recipes)
     } catch {
-      setTrouble(IMPORT_TROUBLE.offline)
+      if (here.current) setTrouble(IMPORT_TROUBLE.offline)
+      else toast(NOT_READ)
     } finally {
       setReading(false)
     }
@@ -165,7 +189,7 @@ export function ImportRecipe({ mode, go }: { mode: 'photo' | 'link'; go: Go }) {
 
   return (
     <main className="screen import rise">
-      <button type="button" className="recipes__back" onClick={() => go(recipesRoute())} disabled={reading}>
+      <button type="button" className="recipes__back" onClick={() => go(recipesRoute())}>
         ‹ Recipes
       </button>
       <h1 className="screen__title">{mode === 'photo' ? 'From a photo' : 'From a link'}</h1>
@@ -238,6 +262,8 @@ export function ImportRecipe({ mode, go }: { mode: 'photo' | 'link'; go: Go }) {
 /** "www.site.com/x" works too. */
 const withScheme = (link: string) => (/^https?:\/\//i.test(link.trim()) ? link.trim() : `https://${link.trim()}`)
 
+const howMany = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
 function PickRecipes({ recipes, onBack, onPick }: { recipes: ImportedRecipe[]; onBack: () => void; onPick: (r: ImportedRecipe[]) => void }) {
   const [chosen, setChosen] = useState(() => new Set(recipes.map((_, i) => i)))
   const toggle = (i: number) =>
@@ -263,8 +289,8 @@ function PickRecipes({ recipes, onBack, onPick }: { recipes: ImportedRecipe[]; o
               <span>
                 <strong>{r.title}</strong>
                 <small>
-                  {r.ingredients.filter((l) => !l.trim().endsWith(':')).length} ingredients
-                  {r.steps.length ? `, ${r.steps.length} steps` : ''}
+                  {howMany(r.ingredients.filter((l) => !l.trim().endsWith(':')).length, 'ingredient')}
+                  {r.steps.length ? `, ${howMany(r.steps.length, 'step')}` : ''}
                 </small>
               </span>
             </label>
@@ -313,7 +339,7 @@ function ReadingBird({ words }: { words: string[] }) {
       <p className="reading__words" key={at}>
         {words[at]}
       </p>
-      <small>This takes about half a minute.</small>
+      <small>This takes about half a minute. You can do something else meanwhile; we’ll tell you when it’s ready.</small>
     </div>
   )
 }

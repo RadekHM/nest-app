@@ -34,6 +34,20 @@ registerRoute(
   }),
 )
 
+// Recipe photos, for the same reasons. Their links change every few days but
+// a photo never does, so it's kept by its address without the link's key.
+registerRoute(
+  /^https:\/\/[a-z0-9]+\.supabase\.co\/storage\/v1\/object\/sign\/recipe-photos\//,
+  new CacheFirst({
+    cacheName: 'recipe-photos',
+    plugins: [
+      { cacheKeyWillBeUsed: async ({ request }) => request.url.split('?')[0] },
+      new ExpirationPlugin({ maxEntries: 300 }),
+      new CacheableResponsePlugin({ statuses: [200] }),
+    ],
+  }),
+)
+
 /** Shows how many Nest notifications are waiting, on the app icon. */
 async function updateBadge() {
   const nav = self.navigator as WorkerNavigator & { setAppBadge?: (n?: number) => Promise<void> }
