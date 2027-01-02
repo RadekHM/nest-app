@@ -298,10 +298,14 @@ export function tickChange(
   today: Day,
   people: Person[],
   me: string,
+  now = new Date(),
 ): { change: Partial<JobFields> & { got?: number }; undo: Partial<JobFields> & { got?: number }; repeats: boolean } {
   if (job.repeat_every && job.repeat_unit) {
-    const change: Partial<JobFields> = { due_on: nextDue(job.due_on, job.repeat_every, job.repeat_unit, today) }
-    const undo: Partial<JobFields> = { due_on: job.due_on }
+    const change: Partial<JobFields> = {
+      due_on: nextDue(job.due_on, job.repeat_every, job.repeat_unit, today),
+      last_done_at: now.toISOString(),
+    }
+    const undo: Partial<JobFields> = { due_on: job.due_on, last_done_at: job.last_done_at }
     if (job.take_turns) {
       change.assigned_to = nextTurn(job.assigned_to, people, me)
       undo.assigned_to = job.assigned_to

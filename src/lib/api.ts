@@ -17,6 +17,7 @@ import {
   type HintKey,
   type RosterEntry,
 } from './champ'
+import type { CoinEntry, CoinJar } from './coins'
 import { readStrokes, type Stroke } from './doodle'
 import type {
   DoodleGuess,
@@ -185,6 +186,12 @@ export interface GameHandlers {
   onStatus: (live: boolean) => void
 }
 
+export interface CoinHandlers {
+  onEarned: (entry: CoinEntry) => void
+  /** Something else about the jar changed: ask for it again. */
+  onChange: () => void
+}
+
 export interface NestData {
   me: Profile
   members: Profile[]
@@ -230,7 +237,7 @@ async function listOfKind(kind: string): Promise<ListRow> {
 }
 
 const ITEM_COLUMNS =
-  'id, list_id, name, quantity, got, unit, note, section, added_by, done_at, done_by, created_at, updated_at, due_on, assigned_to, repeat_every, repeat_unit, take_turns, wish_for, secret_from, link, image_url, price, currency, love, rank, temu_id, gift_for, occasion_id'
+  'id, list_id, name, quantity, got, unit, note, section, added_by, done_at, done_by, created_at, updated_at, due_on, assigned_to, repeat_every, repeat_unit, take_turns, last_done_at, wish_for, secret_from, link, image_url, price, currency, love, rank, temu_id, gift_for, occasion_id'
 
 /** Postgres numeric can arrive as text; the app keeps prices as numbers. */
 function itemFrom(row: unknown): ListItem {
@@ -954,6 +961,30 @@ export const api = {
     const links: Record<string, string> = {}
     for (const row of data) if (row.path && row.signedUrl) links[row.path] = row.signedUrl
     return links
+  },
+
+  // ---- Coins
+
+  /** Our coin jar, who filled it, and what pays what. */
+  async coinJar(): Promise<CoinJar> {
+    const { data, error } = await supabase.rpc('coin_jar')
+    if (error) throw error
+    return data as CoinJar
+  },
+
+  /** Live coins, from either phone. Realtime checks the security rules first. */
+  subscribeCoins(handlers: CoinHandlers): () => void {
+    const channel = supabase.channel('coins')
+    channel
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'coin_entries' }, (payload) =>
+        handlers.onEarned(payload.new as CoinEntry),
+      )
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'coin_entries' }, () => handlers.onChange())
+      .subscribe((status) => {
+        // Coins earned while the line was down are in the jar, not in the stream.
+        if (status === 'SUBSCRIBED') handlers.onChange()
+      })
+    return () => void supabase.removeChannel(channel)
   },
 
   // ---- Admin only. The database and the Edge Function check the role too.

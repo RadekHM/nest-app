@@ -354,6 +354,7 @@ describe('live sync', () => {
       `select tablename from pg_publication_tables where pubname = 'supabase_realtime' order by tablename`,
     )
     expect(rows.map((r) => r.tablename)).toEqual([
+      'coin_entries',
       'game_guesses',
       'game_rounds',
       'list_items',

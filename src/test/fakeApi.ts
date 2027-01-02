@@ -2,11 +2,12 @@
 // Supabase. It records calls and lets a test log someone in or out.
 import type { Session } from '@supabase/supabase-js'
 import { vi } from 'vitest'
-import type { AdminAction, Api, ListRow, BookHandlers, GameHandlers, ClaimOp, DeviceRow, LinkInfo, LiveHandlers, MemoryRow, NestData, Occasion, Profile, Rates, WishClaim } from '../lib/api'
+import type { AdminAction, Api, CoinHandlers, ListRow, BookHandlers, GameHandlers, ClaimOp, DeviceRow, LinkInfo, LiveHandlers, MemoryRow, NestData, Occasion, Profile, Rates, WishClaim } from '../lib/api'
 import { applyOp, NO_JOB_FIELDS, NO_WISH_FIELDS, SendError, type ListItem, type ListOp } from '../lib/live-list'
 import { applyClaimOp } from '../lib/useClaims'
 import { applyBookOp, NEW_RECIPE, type Book, type BookOp, type Recipe } from '../lib/recipe-book'
 import type { ImportRequest, ImportResult } from '../lib/recipe-import'
+import { NO_COINS, type CoinEntry, type CoinJar } from '../lib/coins'
 import type { Stroke } from '../lib/doodle'
 import type {
   ChampFile,
@@ -118,6 +119,7 @@ interface Options {
   ddVersion?: string
   /** Champions only Riot has so far. */
   riotOnly?: Champion[]
+  coins?: CoinJar
 }
 
 const champion = (key: number, dd_id: string, name: string, title: string, t: Partial<Champion>): Champion => ({
@@ -432,6 +434,16 @@ export function fakeApi(opts: Options = {}) {
     tiles: opts.champ?.tiles ? [...opts.champ.tiles] : (null as string[] | null),
     saved: [] as { key: number; traits: ChampTraits }[],
     offline: false,
+  }
+
+  // The coin jar. `earn` is a coin arriving live, from either phone.
+  const coins = {
+    jar: opts.coins ?? NO_COINS,
+    live: null as CoinHandlers | null,
+    earn(entry: Omit<CoinEntry, 'id'>) {
+      coins.jar = { ...coins.jar, coins: coins.jar.coins + entry.coins }
+      coins.live?.onEarned({ id: Date.now(), ...entry })
+    },
   }
 
   const setSession = (s: Session | null) => {
@@ -800,6 +812,13 @@ export function fakeApi(opts: Options = {}) {
     setNotificationPref: vi.fn(async (scope: string, level: NotifyLevel) => {
       prefs[scope] = level
     }),
+    coinJar: vi.fn(async () => structuredClone(coins.jar)),
+    subscribeCoins: vi.fn((handlers: CoinHandlers) => {
+      coins.live = handlers
+      return () => {
+        coins.live = null
+      }
+    }),
     admin: vi.fn(async (body: AdminAction): Promise<string | null> => {
       switch (body.action) {
         case 'create_user':
@@ -823,5 +842,5 @@ export function fakeApi(opts: Options = {}) {
     }),
   } satisfies Api
 
-  return { api, setSession, list, book, games, champ }
+  return { api, setSession, list, book, games, champ, coins }
 }

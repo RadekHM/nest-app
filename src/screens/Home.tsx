@@ -7,11 +7,12 @@ import { greeting } from '../lib/greeting'
 import { enabledModules, moduleName } from '../lib/modules'
 import { useReady } from '../lib/nest-context'
 import { togglePin } from '../lib/pins'
+import type { CoinJar } from '../lib/coins'
 import type { Route } from '../lib/route'
 import { useToast } from '../lib/toast-context'
 import './Home.css'
 
-export function Home({ go }: { go: (to: Route) => void }) {
+export function Home({ go, jar }: { go: (to: Route) => void; jar: CoinJar | null }) {
   const [now] = useState(() => new Date())
   const { data, updateMe } = useReady()
   const toast = useToast()
@@ -31,7 +32,7 @@ export function Home({ go }: { go: (to: Route) => void }) {
 
   return (
     <main className="screen rise">
-      <HomeHeader members={members} />
+      <HomeHeader members={members} jar={jar} />
 
       <div className="home-hello">
         <div>

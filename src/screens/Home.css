@@ -38,6 +38,12 @@
   white-space: nowrap;
 }
 
+.home-header__ours {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .home-header__birds {
   display: flex;
 }

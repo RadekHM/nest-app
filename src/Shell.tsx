@@ -1,8 +1,10 @@
 import { BottomBar } from './components/BottomBar'
+import { CoinPop } from './components/Coins'
 import { enabledModules } from './lib/modules'
 import { useReady } from './lib/nest-context'
 import { useRoute } from './lib/route'
 import { useToast } from './lib/toast-context'
+import { useCoins } from './lib/useCoins'
 import { usePushSync } from './lib/usePushSync'
 import { Admin } from './screens/Admin'
 import { All } from './screens/All'
@@ -16,12 +18,13 @@ export function Shell() {
   const toast = useToast()
   const [route, go] = useRoute()
   usePushSync(api, data.me.id)
+  const { jar, pop } = useCoins(api, data.me.id)
   const on = enabledModules(data.modules)
   const pins = data.me.pinned_modules.map((key) => on.find((m) => m.key === key)).filter((m) => m !== undefined)
 
   return (
     <>
-      {route.name === 'home' && <Home go={go} />}
+      {route.name === 'home' && <Home go={go} jar={jar} />}
       {route.name === 'all' && <All go={go} />}
       {route.name === 'us' && <Us go={go} />}
       {route.name === 'admin' && <Admin go={go} />}
@@ -31,6 +34,7 @@ export function Shell() {
           No signal. Showing what's saved on this phone.
         </p>
       )}
+      {pop && <CoinPop key={pop.id} coins={pop.coins} />}
       <BottomBar
         route={route}
         pins={pins}
