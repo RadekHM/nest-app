@@ -362,6 +362,8 @@ describe('live sync', () => {
       'recipe_cooked',
       'recipe_hearts',
       'recipes',
+      'room_things',
+      'rooms',
     ])
   })
 })

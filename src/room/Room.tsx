@@ -1,59 +1,69 @@
 // Our living room: Home. Every module that's switched on has a piece of
 // furniture that opens it, the window shows the real time of day, and our
-// birds live here.
-//
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+// birds live here. While decorating, everything can be picked and dragged.
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { Profile } from '../lib/api'
-import type { ModuleDef } from '../modules/registry'
 import { useLongPress } from '../lib/useLongPress'
-import { mix } from './colour'
+import type { ModuleDef } from '../modules/registry'
 import { useBirds, type Perch } from './flight'
-import { CeilingLamp, Heart, PhotoFrame, Rug, Sofa } from './pieces'
+import { furnish, keepIn, type LivingRoom, type Placed, type Point } from './living'
+import { MagpieArt } from './Magpie'
+import { Heart } from './pieces'
 import { keyPress, pressable } from './pressable'
 import { RoomBird } from './RoomBird'
-import { Box } from './shapes'
-import { isWinter, skyAt, type Sky } from './sky'
-import type { ModulePiece, News } from './types'
-import { FLOOR, viewFor, type View } from './view'
-import { Window } from './Window'
+import { isWinter, skyAt } from './sky'
+import { Light, Walls } from './Surroundings'
+import type { News, Scene } from './types'
+import { hangAt, viewFor, type View } from './view'
 import './Room.css'
-
-const SOFA = { x: 193, y: 468 }
-const PHOTO = { x: 196, y: 240 }
-const LAMP_X = 236
-
-/** Where the ceiling lamp hangs: only tall screens have the wall for it. */
-function lampAt(view: View): number | null {
-  const space = PHOTO.y - 80 - view.y
-  return space < 90 ? null : Math.round(view.y + Math.min(space * 0.65, 150))
-}
 
 const PEEPS = ['peep!', 'hi there!', 'cosy in here!', 'tweet!', 'love you!']
 
+/** What decorating needs from the room, and tells it. */
+export interface Decorating {
+  /** The thing that's picked, or 'wall' or 'ground'. */
+  picked: string | null
+  onPick: (what: string) => void
+  onMove: (item: string, to: Point) => void
+}
+
 interface Props {
+  living: LivingRoom
   modules: ModuleDef[]
   /** The two of us: our birds live here. */
   birds: Profile[]
   pinned: string[]
   now: Date
+  /** Set while decorating. Nothing opens then. */
+  decorating?: Decorating
   onOpen: (key: string) => void
   onTogglePin: (key: string) => void
   onUs: () => void
+  onShop: () => void
 }
 
-export function Room({ modules, birds, pinned, now, onOpen, onTogglePin, onUs }: Props) {
+export function Room({ living, modules, birds, pinned, now, decorating, onOpen, onTogglePin, onUs, onShop }: Props) {
   const stage = useRef<HTMLDivElement>(null)
   const view = useView(stage)
   // Names float above everything, also above the evening light.
   const [names, setNames] = useState<SVGGElement | null>(null)
   const sky = skyAt(now.getHours())
-  const dark = sky === 'evening' || sky === 'night'
-  const lamp = lampAt(view)
+  const scene: Scene = { now, sky, winter: isWinter(now), birds: birds.map((b) => b.avatar) }
 
-  const perches = useMemo(() => perchesFor(modules), [modules])
-  const ids = birds.map((b) => b.id)
-  const { seats, send } = useBirds(ids, perches)
+  // A thing that's being dragged keeps its turn in the drawing until it's put down.
+  const [drag, setDrag] = useState<(Point & { item: string }) | null>(null)
+  const standing = useMemo(() => furnish(living, modules.map((m) => m.key)), [living, modules])
+  const things = standing.map((p) => ({
+    ...p,
+    ...(drag?.item === p.thing.key && { x: drag.x, y: drag.y }),
+    ...(p.thing.zone === 'ceiling' && { y: hangAt(view, p.thing.h) }),
+  }))
+
+  const { seats, send } = useBirds(
+    birds.map((b) => b.id),
+    perchesFor(things),
+  )
   const [peep, setPeep] = useState<{ bird: string; words: string } | null>(null)
   useEffect(() => {
     if (!peep) return
@@ -63,80 +73,86 @@ export function Room({ modules, birds, pinned, now, onOpen, onTogglePin, onUs }:
     }, 1300)
     return () => window.clearTimeout(timer)
   }, [peep, send])
+  const heart = heartOver([...seats.values()])
 
-  const together = [...seats.values()].filter((p) => p.key.startsWith('sofa')).length === 2
+  const shortcut = (placed: Placed) => {
+    const { spot } = placed.thing
+    const module = modules.find((m) => m.key === spot)
+    if (module) {
+      return (
+        <ModuleSpot
+          module={module}
+          placed={placed}
+          scene={scene}
+          pinned={pinned.includes(module.key)}
+          view={view}
+          names={names}
+          onOpen={() => onOpen(module.key)}
+          onTogglePin={() => onTogglePin(module.key)}
+        />
+      )
+    }
+    if (spot === 'us') return <UsSpot placed={placed} scene={scene} view={view} names={names} onUs={onUs} />
+    return (
+      <g transform={`translate(${placed.x} ${placed.y})`}>
+        <Drawing placed={placed} scene={scene} view={view} />
+      </g>
+    )
+  }
 
   return (
-    <div className="room" ref={stage}>
+    <div className={decorating ? 'room room--decorating' : 'room'} ref={stage}>
       <svg
         className="room__svg"
         viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
         role="group"
         aria-label="Our living room"
       >
-        <Walls view={view} />
-        <g transform="translate(78 250)">
-          <Window sky={sky} winter={isWinter(now)} />
-        </g>
-        {lamp !== null && (
-          <g transform={`translate(${LAMP_X} ${lamp})`}>
-            <CeilingLamp cord={lamp - view.y} lit={dark} />
-          </g>
-        )}
-        <g transform="translate(200 590)">
-          <Rug colour="#e9a58c" count={0} />
-        </g>
-
-        <g
-          className="room-tap"
-          aria-label="Photo of us"
-          aria-description="Opens Us"
-          transform={`translate(${PHOTO.x} ${PHOTO.y})`}
-          {...pressable(onUs)}
-        >
-          <g className="room-art">
-            <PhotoFrame colour="#e0a52c" birds={birds.map((b) => b.avatar)} />
-          </g>
-          {names && createPortal(<NameTag x={PHOTO.x} y={PHOTO.y} view={view} name="Us" />, names)}
-        </g>
-
-        <g transform={`translate(${SOFA.x} ${SOFA.y})`}>
-          <Sofa colour="#5d8f6b" count={0} />
-        </g>
-
-        {modules.map((m) => (
-          <ModuleSpot
-            key={m.key}
-            module={m}
-            pinned={pinned.includes(m.key)}
-            view={view}
-            names={names}
-            onOpen={() => onOpen(m.key)}
-            onTogglePin={() => onTogglePin(m.key)}
-          />
+        <Walls view={view} living={living} onPick={decorating?.onPick} />
+        {things.map((placed) => (
+          <Fragment key={placed.thing.key}>
+            {decorating ? (
+              <Movable
+                placed={placed}
+                module={modules.find((m) => m.key === placed.thing.spot)}
+                scene={scene}
+                view={view}
+                decorating={decorating}
+                onDrag={(to) => setDrag(to && { item: placed.thing.key, ...to })}
+              />
+            ) : (
+              shortcut(placed)
+            )}
+            {placed.thing.spot === 'window' && !decorating && (
+              <ShopSpot x={placed.x - 24} y={placed.y} view={view} names={names} onShop={onShop} />
+            )}
+          </Fragment>
         ))}
 
-        {birds.map((b, i) => {
-          const at = seats.get(b.id)
-          return (
-            at && (
-              <RoomBird
-                key={b.id}
-                who={b}
-                at={at}
-                delay={i * 1.9}
-                onTap={() => setPeep({ bird: b.id, words: PEEPS[Math.floor(Math.random() * PEEPS.length)] })}
-              />
+        <g pointerEvents={decorating && 'none'}>
+          {birds.map((b, i) => {
+            const at = seats.get(b.id)
+            return (
+              at && (
+                <RoomBird
+                  key={b.id}
+                  who={b}
+                  at={at}
+                  delay={i * 1.9}
+                  onTap={() => setPeep({ bird: b.id, words: PEEPS[Math.floor(Math.random() * PEEPS.length)] })}
+                />
+              )
             )
-          )
-        })}
-        {together && (
-          <g className="room-heart" transform={`translate(${SOFA.x + 2} ${SOFA.y - 92})`}>
-            <Heart x={0} y={0} size={1.5} />
-          </g>
-        )}
+          })}
+          {heart && (
+            <g className="room-heart" transform={`translate(${heart.x} ${heart.y - 49})`}>
+              <Heart x={0} y={0} size={1.5} />
+            </g>
+          )}
+        </g>
 
-        <Light sky={sky} view={view} lamp={lamp} modules={modules} />
+        {/* Colours are picked by daylight. */}
+        {!decorating && <Light sky={sky} view={view} things={things} />}
         <g ref={setNames} aria-hidden="true" />
         {peep && seats.get(peep.bird) && <Speech at={seats.get(peep.bird)!} view={view} words={peep.words} />}
       </svg>
@@ -144,9 +160,20 @@ export function Room({ modules, birds, pinned, now, onOpen, onTogglePin, onUs }:
   )
 }
 
+/** One thing, in its own colours. */
+function Drawing({ placed, scene, view, count = 0 }: { placed: Placed; scene: Scene; view: View; count?: number }) {
+  const { thing, colour, accent, y } = placed
+  return <thing.Art colour={colour} accent={accent} count={count} scene={scene} cord={y - view.y} />
+}
+
+const NO_NEWS: News = { count: 0 }
+const useNoNews = () => NO_NEWS
+
 /** A module's piece of furniture with its name. Tap to open it; press and hold to pin it to the bar. */
 function ModuleSpot({
   module,
+  placed,
+  scene,
   pinned,
   view,
   names,
@@ -154,15 +181,17 @@ function ModuleSpot({
   onTogglePin,
 }: {
   module: ModuleDef
+  placed: Placed
+  scene: Scene
   pinned: boolean
   view: View
   names: SVGGElement | null
   onOpen: () => void
   onTogglePin: () => void
 }) {
-  const { piece } = module
-  const { count, words } = (piece.useNews ?? useNoNews)()
+  const { count, words } = (module.useNews ?? useNoNews)()
   const press = useLongPress(onTogglePin, onOpen)
+  const { x, y } = placed
   return (
     <g
       className="room-tap"
@@ -170,22 +199,162 @@ function ModuleSpot({
       tabIndex={0}
       aria-label={`${module.name}${pinned ? ', pinned' : ''}`}
       aria-description={words}
-      transform={`translate(${piece.x} ${piece.y})`}
+      transform={`translate(${x} ${y})`}
       onKeyDown={keyPress(onOpen)}
       {...press}
     >
-      {/* The gaps in a drawing are part of the button too. */}
-      <rect x={-piece.w / 2} y={-piece.h} width={piece.w} height={piece.h} fill="transparent" />
+      <Outline placed={placed} />
       <g className="room-art">
-        <piece.Art colour={piece.colour} count={count} />
+        <Drawing placed={placed} scene={scene} view={view} count={count} />
       </g>
-      {names && createPortal(<NameTag x={piece.x} y={piece.y} view={view} name={module.name} words={words} />, names)}
+      {names && createPortal(<NameTag x={x} y={y} view={view} name={module.name} words={words} />, names)}
     </g>
   )
 }
 
-const NO_NEWS: News = { count: 0 }
-const useNoNews: NonNullable<ModulePiece['useNews']> = () => NO_NEWS
+/** The photo of the two of us opens Us. */
+function UsSpot({
+  placed,
+  scene,
+  view,
+  names,
+  onUs,
+}: {
+  placed: Placed
+  scene: Scene
+  view: View
+  names: SVGGElement | null
+  onUs: () => void
+}) {
+  const { x, y } = placed
+  return (
+    <g
+      className="room-tap"
+      aria-label="Photo of us"
+      aria-description="Opens Us"
+      transform={`translate(${x} ${y})`}
+      {...pressable(onUs)}
+    >
+      <Outline placed={placed} />
+      <g className="room-art">
+        <Drawing placed={placed} scene={scene} view={view} />
+      </g>
+      {names && createPortal(<NameTag x={x} y={y} view={view} name="Us" />, names)}
+    </g>
+  )
+}
+
+/** The magpie on our windowsill opens its shop. */
+function ShopSpot({ x, y, view, names, onShop }: Point & { view: View; names: SVGGElement | null; onShop: () => void }) {
+  return (
+    <g className="room-tap" transform={`translate(${x} ${y - 6})`} aria-label="Shop" aria-description="The magpie's shop" {...pressable(onShop)}>
+      <g className="room-bird__idle" style={{ animationDelay: '-2.8s' }}>
+        <g transform="scale(.66) translate(-32 -60)">
+          <rect x="2" y="8" width="62" height="56" fill="transparent" />
+          <MagpieArt />
+        </g>
+      </g>
+      {names && createPortal(<NameTag x={x} y={y} view={view} name="Shop" />, names)}
+    </g>
+  )
+}
+
+/** The gaps in a drawing are part of its button too. */
+function Outline({ placed: { thing }, className }: { placed: Placed; className?: string }) {
+  const edge = className ? 5 : 0
+  return (
+    <rect
+      className={className}
+      x={-thing.w / 2 - edge}
+      y={-thing.h - edge}
+      width={thing.w + edge * 2}
+      height={thing.h + edge * 2}
+      rx={edge * 2}
+      fill="transparent"
+    />
+  )
+}
+
+/** Less than this is a tap, not a drag. */
+const DRAG_FROM = 4
+const ARROWS: Record<string, [number, number]> = {
+  ArrowLeft: [-10, 0],
+  ArrowRight: [10, 0],
+  ArrowUp: [0, -10],
+  ArrowDown: [0, 10],
+}
+
+/** A thing while decorating: tap it to pick it, drag it (or use the arrow keys) to move it. */
+function Movable({
+  placed,
+  module,
+  scene,
+  view,
+  decorating: { picked, onPick, onMove },
+  onDrag,
+}: {
+  placed: Placed
+  module?: ModuleDef
+  scene: Scene
+  view: View
+  decorating: Decorating
+  onDrag: (to: Point | null) => void
+}) {
+  const { thing, x, y } = placed
+  const { count } = (module?.useNews ?? useNoNews)()
+  const from = useRef<{ x: number; y: number; at: Point; to: Point | null } | null>(null)
+
+  const down = (e: PointerEvent<SVGGElement>) => {
+    onPick(thing.key)
+    from.current = { x: e.clientX, y: e.clientY, at: { x, y }, to: null }
+    // Keeps the drag going when the finger leaves the thing. Not in jsdom.
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+  }
+  const move = (e: PointerEvent<SVGGElement>) => {
+    const start = from.current
+    if (!start) return
+    const dx = e.clientX - start.x
+    const dy = e.clientY - start.y
+    if (!start.to && Math.hypot(dx, dy) < DRAG_FROM) return
+    const scale = view.w / (e.currentTarget.ownerSVGElement?.clientWidth || view.w)
+    start.to = keepIn(thing, { x: start.at.x + dx * scale, y: start.at.y + dy * scale })
+    onDrag(start.to)
+  }
+  const end = (keep: boolean) => () => {
+    const to = from.current?.to
+    from.current = null
+    if (!to) return
+    if (keep) onMove(thing.key, to)
+    onDrag(null)
+  }
+  const key = (e: KeyboardEvent) => {
+    const step = ARROWS[e.key]
+    if (!step) return keyPress(() => onPick(thing.key))(e)
+    e.preventDefault()
+    onPick(thing.key)
+    onMove(thing.key, keepIn(thing, { x: x + step[0], y: y + step[1] }))
+  }
+
+  return (
+    <g
+      className="room-tap room-move"
+      role="button"
+      tabIndex={0}
+      aria-label={thing.name}
+      aria-pressed={picked === thing.key}
+      aria-description="Drag it, or move it with the arrow keys"
+      transform={`translate(${x} ${y})`}
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={end(true)}
+      onPointerCancel={end(false)}
+      onKeyDown={key}
+    >
+      <Drawing placed={placed} scene={scene} view={view} count={count} />
+      <Outline placed={placed} className={picked === thing.key ? 'room-picked' : 'room-unpicked'} />
+    </g>
+  )
+}
 
 /** The name under a piece. It belongs to the piece's button, so tapping it opens the piece as well. */
 function NameTag({ x, y, view, name, words }: { x: number; y: number; view: View; name: string; words?: string }) {
@@ -224,81 +393,27 @@ function Speech({ at, view, words }: { at: Perch; view: View; words: string }) {
   )
 }
 
-/** Sage wallpaper, a skirting board and an oak floor. */
-function Walls({ view }: { view: View }) {
-  const wood = '#cfa06a'
-  const gap = mix(wood, -0.14)
-  const { x, y, w, h } = { x: view.x - 5, y: view.y - 5, w: view.w + 10, h: view.h + 10 }
-  const planks: ReactNode[] = []
-  let top = FLOOR
-  for (let row = 0; top < y + h; row++) {
-    // Planks get wider towards us.
-    const deep = 22 + row * 6
-    planks.push(<Box key={`r${row}`} x={x} y={top} w={w} h={1.8} fill={gap} />)
-    const first = Math.floor((x - 65) / 130)
-    for (let i = first; i * 130 < x + w; i++) {
-      planks.push(<Box key={`${row} ${i}`} x={i * 130 + (row % 2) * 65} y={top} w={1.8} h={deep} fill={gap} />)
-    }
-    top += deep
-  }
-  return (
-    <>
-      <Box x={x} y={y} w={w} h={FLOOR - y} fill="#cddbc6" />
-      <Box x={x} y={FLOOR} w={w} h={Math.max(0, y + h - FLOOR)} fill={wood} />
-      {planks}
-      <Box x={x} y={FLOOR - 15} w={w} h={15} fill="#fbf7ec" />
-      <Box x={x} y={FLOOR - 3} w={w} h={3} fill="#d9d0bc" />
-    </>
+/** The birds always find somewhere to stand, also in an empty room. */
+const ON_THE_FLOOR: Perch[] = [
+  { key: 'floor-left', x: 176, y: 574 },
+  { key: 'floor-right', x: 236, y: 568 },
+  { key: 'floor-back', x: 272, y: 508 },
+]
+
+/** Where the birds can sit. The first ones are where they start: one on the sofa, one in front of it. */
+function perchesFor(things: Placed[]): Perch[] {
+  const all = things.flatMap(({ thing, x, y }) =>
+    (thing.perches ?? []).map(([dx, dy], i) => ({ key: `${thing.key}-${i}`, x: x + dx, y: y + dy })),
   )
+  const sofa = all.find((p) => p.key.includes('sofa'))
+  return [...(sofa ? [sofa] : []), ...ON_THE_FLOOR, ...all.filter((p) => p !== sofa)]
 }
 
-const TINT: Record<Sky, { fill: string; opacity: number } | null> = {
-  morning: { fill: '#fbd9b8', opacity: 0.12 },
-  day: null,
-  evening: { fill: '#e8743b', opacity: 0.1 },
-  night: { fill: '#16204a', opacity: 0.36 },
-}
-
-/** The light of the hour over the whole room, and what glows in it. */
-function Light({ sky, view, lamp, modules }: { sky: Sky; view: View; lamp: number | null; modules: ModuleDef[] }) {
-  const glow = useId()
-  const tint = TINT[sky]
-  if (!tint) return null
-  const dark = sky === 'night' || sky === 'evening'
-  const glows = [
-    ...(lamp === null ? [] : [{ key: 'lamp', x: LAMP_X, y: lamp + 6, r: 120 }]),
-    ...modules.flatMap(({ key, piece: { x, y, glow } }) => (glow ? [{ key, x: x + glow.x, y: y + glow.y, r: glow.r }] : [])),
-  ]
-  return (
-    <g pointerEvents="none">
-      <defs>
-        <radialGradient id={glow}>
-          <stop offset="0" stopColor="#ffd98a" stopOpacity=".55" />
-          <stop offset="1" stopColor="#ffd98a" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <rect x={view.x - 5} y={view.y - 5} width={view.w + 10} height={view.h + 10} {...tint} />
-      {dark &&
-        glows.map(({ key, x, y, r }) => (
-          <circle key={key} className="room-glow" cx={x} cy={y} r={r} fill={`url(#${glow})`} opacity={sky === 'night' ? 0.9 : 0.5} />
-        ))}
-    </g>
-  )
-}
-
-/** Where the birds can sit, favourite spots first. */
-function perchesFor(modules: ModuleDef[]): Perch[] {
-  return [
-    { key: 'sofa-right', x: SOFA.x + 28, y: SOFA.y - 43 },
-    { key: 'rug-left', x: 176, y: 574 },
-    { key: 'sofa-left', x: SOFA.x - 22, y: SOFA.y - 43 },
-    { key: 'rug-right', x: 236, y: 568 },
-    { key: 'window', x: 100, y: 243 },
-    { key: 'floor', x: 272, y: 508 },
-    ...modules.flatMap(({ key, piece }) =>
-      (piece.perches ?? []).map(([x, y], i) => ({ key: `${key}-${i}`, x: piece.x + x, y: piece.y + y })),
-    ),
-  ]
+/** Side by side on one sofa there's a heart over them. */
+function heartOver(seats: Perch[]): Point | null {
+  const [a, b] = seats
+  const sofa = (p?: Perch) => p?.key.match(/^(.*sofa)-/)?.[1]
+  return b && sofa(a) && sofa(a) === sofa(b) ? { x: (a.x + b.x) / 2, y: a.y } : null
 }
 
 function useView(stage: React.RefObject<HTMLDivElement | null>): View {

@@ -18,6 +18,7 @@ import {
   type RosterEntry,
 } from './champ'
 import type { CoinEntry, CoinJar } from './coins'
+import type { LivingRoom, Point, ThingRow } from '../room/living'
 import { readStrokes, type Stroke } from './doodle'
 import type {
   DoodleGuess,
@@ -185,6 +186,8 @@ export interface GameHandlers {
   /** True once live updates are flowing, false when the connection drops. */
   onStatus: (live: boolean) => void
 }
+
+export type BuyAnswer = 'bought' | 'ours' | 'not_enough' | 'not_for_sale'
 
 export interface CoinHandlers {
   onEarned: (entry: CoinEntry) => void
@@ -983,6 +986,52 @@ export const api = {
       .subscribe((status) => {
         // Coins earned while the line was down are in the jar, not in the stream.
         if (status === 'SUBSCRIBED') handlers.onChange()
+      })
+    return () => void supabase.removeChannel(channel)
+  },
+
+  // ---- Our living room
+
+  /** What we own, where it stands, and what the shop sells right now. */
+  async livingRoom(): Promise<LivingRoom> {
+    const { data, error } = await supabase.rpc('living_room')
+    if (error) throw error
+    return data as LivingRoom
+  },
+
+  /** Puts up wallpaper or lays a floor. No colour means the one it comes in. */
+  async paperRoom(item: string, colour: string | null): Promise<void> {
+    const { error } = await supabase.rpc('paper_room', { p_item: item, p_colour: colour })
+    if (error) throw error
+  },
+
+  /** Saves where a thing stands, its colours, and whether it's out. */
+  async placeThing({ item, x, y, colours, out }: ThingRow): Promise<void> {
+    const { error } = await supabase.rpc('place_thing', { p_item: item, p_x: x, p_y: y, p_colours: colours, p_out: out })
+    if (error) throw error
+  },
+
+  /** Buys a thing and puts it in the room. 'ours' = the other phone was first, and nothing was paid. */
+  async buyThing(item: string, at: Point): Promise<BuyAnswer> {
+    const { data, error } = await supabase.rpc('buy_thing', { p_item: item, p_x: at.x, p_y: at.y })
+    if (error) throw error
+    return data as BuyAnswer
+  },
+
+  /** Gives a thing back for all of its coins. */
+  async returnThing(item: string): Promise<void> {
+    const { error } = await supabase.rpc('return_thing', { p_item: item })
+    if (error) throw error
+  },
+
+  /** Calls back when either phone changed the room. */
+  subscribeRoom(onChange: () => void): () => void {
+    const channel = supabase.channel('living-room')
+    channel
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms' }, onChange)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_things' }, onChange)
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') onChange()
       })
     return () => void supabase.removeChannel(channel)
   },

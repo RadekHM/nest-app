@@ -42,7 +42,8 @@ export function useCoins(api: Api, me: string): { jar: CoinJar | null; pop: Pop 
     const stop = api.subscribeCoins({
       onEarned: (entry) => {
         void fetchJar()
-        if (entry.coins <= 0 || (entry.person !== null && entry.person !== me)) return
+        // What the shop gives back isn't earned.
+        if (entry.coins <= 0 || entry.reason.startsWith('shop.') || (entry.person !== null && entry.person !== me)) return
         setPop((p) => ({ id: entry.id, coins: (p?.coins ?? 0) + entry.coins }))
         window.clearTimeout(timer.current)
         timer.current = window.setTimeout(() => setPop(null), POP_MS)

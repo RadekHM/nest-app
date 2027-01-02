@@ -1,3 +1,25 @@
+:root {
+  --decorate-height: 240px;
+}
+
+.room-frame {
+  position: relative;
+  flex: 1;
+  display: flex;
+}
+
+.room-frame__decorate {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
+  background: #fffffff2;
+  color: #23302a;
+  font-weight: 900;
+}
+
 /* The room fills what's left of the screen. The padding is the bottom bar's
    space: the drawing runs on behind the bar, and Room.tsx keeps the
    furniture above it. */
@@ -8,6 +30,10 @@
   padding-bottom: calc(94px + env(safe-area-inset-bottom));
   overflow: hidden;
   background: #cfa06a;
+}
+
+.room--decorating {
+  padding-bottom: calc(var(--decorate-height) + env(safe-area-inset-bottom));
 }
 
 .room__svg {
@@ -167,4 +193,75 @@
 
 .room-glow {
   mix-blend-mode: screen;
+}
+
+/* Decorating: the thing under your finger moves, not the page. */
+.room-move {
+  cursor: grab;
+  touch-action: none;
+}
+
+.room-picked {
+  stroke: #e8a23b;
+  stroke-width: 3;
+  stroke-dasharray: 7 5;
+}
+
+/* What moves by itself in the furniture. */
+.room-flame {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: room-flame 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes room-flame {
+  from {
+    transform: scale(1, 0.92) skewX(-3deg);
+  }
+  to {
+    transform: scale(0.94, 1.08) skewX(3deg);
+  }
+}
+
+.room-spin {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: room-spin 4s linear infinite;
+}
+
+@keyframes room-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.room-float {
+  animation: room-float 2.8s ease-in-out infinite alternate;
+}
+
+@keyframes room-float {
+  from {
+    transform: translate(0, 3px);
+  }
+  to {
+    transform: translate(4px, -5px);
+  }
+}
+
+.room-fish {
+  animation: room-fish 7s ease-in-out infinite alternate;
+}
+
+.room-fish--slow {
+  animation-duration: 11s;
+  animation-direction: alternate-reverse;
+}
+
+@keyframes room-fish {
+  from {
+    transform: translateX(-10px);
+  }
+  to {
+    transform: translateX(10px);
+  }
 }
